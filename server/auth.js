@@ -12,11 +12,9 @@ const TOKEN_EXPIRY_MS = 8 * 60 * 60 * 1000;
 const revoked = new Map();
 function hashPassword(password) {
   if (
-    typeof password !== "string" ||
-    password.length < 12 ||
-    password.length > 256
+    typeof password !== "string"
   ) {
-    const error = new Error("Parola 12–256 karakter arasında olmalıdır.");
+    const error = new Error("Parola metin olmalıdır.");
     error.status = 400;
     throw error;
   }
@@ -26,7 +24,6 @@ function hashPassword(password) {
 function verifyPassword(password, storedHash) {
   if (
     typeof password !== "string" ||
-    password.length > 256 ||
     typeof storedHash !== "string"
   )
     return false;

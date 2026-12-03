@@ -36,20 +36,24 @@ export function staffForm() {
   if (!manager()) return;
   formDialog(
     "Danışman oluştur",
-    field("fullName", "Ad soyad", "", "text", true) +
-      field("username", "Kullanıcı adı", "", "text", true) +
-      field("password", "İlk parola", "", "password", true, 'minlength="12"') +
+    (field("fullName", "Ad soyad") +
+      field("username", "Kullanıcı adı", "", "text", false, 'autocomplete="off" placeholder="Yeni kullanıcı adı; boş bırakırsanız otomatik oluşturulur"') +
+      field("password", "İlk parola", "", "password", false, 'autocomplete="new-password"') +
       select("role", "Panel", [
         ["agent", "Danışman"],
         ["secretary", "Sekreter"],
+        ["coordinator", "Genel Koordinasyon"], ["department_user", "Departman paneli"],
       ]) +
       select(
         "departmentId",
         "Departman",
         state.departments.map((d) => [d.id, d.name]),
-      ),
-    async (_, values) =>
-      api("/staff", { method: "POST", body: Object.fromEntries(values) }),
+      )).replaceAll(" required", ""),
+    async (_, values) => {
+      const result = await api("/staff", { method: "POST", body: Object.fromEntries(values) });
+      if (!values.get("username") || !values.get("password"))
+        state.createdStaffCredentials = result;
+    },
   );
 }
 export function saleForm() {

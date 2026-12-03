@@ -1,7 +1,6 @@
 import {
   state,
   esc,
-  icon,
   btn,
   iconBtn,
   badge,
@@ -443,7 +442,7 @@ function control(spec, data) {
       '"' +
       (type === "number"
         ? ' min="' + (key === "floor" ? "-10" : "0") + '" step="any"'
-        : ' maxlength="' + (type === "password" ? "256" : "500") + '"') +
+        : type === "password" ? "" : ' maxlength="500"') +
       ">";
   return (
     '<label class="form-field ' +
@@ -1125,13 +1124,11 @@ export function passwordForm() {
   ];
   formDialog(
     "Parolanızı değiştirin",
-    '<div class="notice">Yeni parola en az 12 karakter olmalı. İşlemden sonra diğer cihazlardaki oturumlar kapanır.</div>' +
+    '<div class="notice">Parola değişince mevcut oturumlar kapanır.</div>' +
       group(specs, {}),
     async (data) => {
       if (data.newPassword !== data.confirmPassword)
         throw new Error("Yeni parolalar eşleşmiyor.");
-      if (data.newPassword.length < 12)
-        throw new Error("En az 12 karakter kullanın.");
       await api("/auth/change-password", {
         method: "POST",
         body: {

@@ -1,6 +1,7 @@
 import { reportsView, networkView } from "./office.js";
 import { salesView, financeView } from "./accounting.js";
 import { auditView } from "./broker.js";
+import { messagesPanel, coordinationTeam } from "./coordination.js";
 import {
   state,
   esc,
@@ -26,6 +27,7 @@ import {
   field,
 } from "./core.js";
 export const pages = {
+  department: ["Departmanım", "Yöneticinizin hesabınıza atadığı departman.", "building"],
   audit: ["İşlem geçmişi", "Kayıt ve ödeme değişiklikleri.", "clock"],
   inbox: ["Mesaj kutusu", "Size atanan görevler.", "users"],
   sales: ["Satış bitirme", "Tamamlanan satış ve kiralama işlemleri.", "home"],
@@ -106,8 +108,8 @@ const link = (key, count = "") =>
   "</a>";
 export function shell() {
   const s = state.session;
-  pages.customers[0] = s.role === "agent" ? "Müşterilerim" : "Müşteriler";
-  pages.properties[0] = s.role === "agent" ? "Portföylerim" : "Portföy";
+  pages.customers[0] = ["agent", "department_user"].includes(s.role) ? "Müşterilerim" : "Müşteriler";
+  pages.properties[0] = ["agent", "department_user"].includes(s.role) ? "Portföylerim" : "Portföy";
   return (
     '<div class="shell"><button class="nav-scrim" data-action="menu" aria-label="Menüyü kapat"></button><aside class="sidebar" aria-label="Ana menü"><a class="brand" href="#dashboard"><span class="brand-mark">P</span><span>payidar<small>GAYRİMENKUL CRM</small></span></a><div class="nav-section">ÇALIŞMA ALANI</div><nav>' +
     link("dashboard") +
@@ -118,10 +120,9 @@ export function shell() {
       "inbox",
       state.tasks.filter(
         (t) => t.assignedToUserId === state.session.user.id && !t.readAt,
-      ).length,
+      ).length + (state.messages || []).filter(m => !m.readAt).length,
     ) +
-    link("matching") +
-    link("pool") +
+    (["coordinator", "department_user"].includes(s.role) ? "" : link("matching") + link("pool")) +
     '<div class="nav-section">YÖNETİM</div>' +
     (manager()
       ? link("team") +
@@ -130,8 +131,8 @@ export function shell() {
         link("reports") +
         link("audit") +
         link("network")
-      : "") +
-    link("company") +
+      : s.role === "coordinator" ? link("team") : s.role === "department_user" ? link("department") + link("reports") : "") +
+    (["coordinator", "department_user"].includes(s.role) ? "" : link("company")) +
     link("settings") +
     '</nav><div class="sidebar-bottom">' +
     link("guide") +
@@ -171,6 +172,9 @@ export function heading(actions = "") {
     (state.page === "dashboard"
       ? manager()
         ? "Broker paneli"
+        : state.session.role === "department_user" ? "Departman paneli"
+        : state.session.role === "coordinator"
+          ? "Genel Koordinasyon"
         : state.session.role === "secretary"
           ? "Sekreter paneli"
           : "Danışman paneli"
@@ -343,6 +347,7 @@ export function dashboard() {
         "</span>" +
         btn("Yeni kayıt", "quick-add", "", "primary", "plus"),
     ) +
+    (state.session.role === "department_user" ? '<div class="notice">' + esc(state.departments[0]?.name || "Departman atanmamış") + ' · Yalnızca kendi eklediğiniz kayıtlar gösterilir.</div>' : "") +
     '<div class="metrics">' +
     metric(
       "Aktif portföy",
@@ -695,6 +700,7 @@ export async function inbox() {
   );
   return (
     heading() +
+    await messagesPanel() +
     '<div class="form-grid"><label class="form-field">Görev ara<input class="control" type="search" data-filter="inboxSearch" value="' +
     esc(state.filters.inboxSearch || "") +
     '"></label>' +
@@ -1013,6 +1019,7 @@ export async function pool() {
   );
 }
 export function team() {
+  if (state.session.role === "coordinator") return coordinationTeam();
   if (!manager())
     return (
       heading() + empty("Erişim yok", "Bu alan broker ve yöneticilere açıktır.")
@@ -1111,15 +1118,21 @@ export function team() {
       ? '<section class="panel"><div class="panel-head"><div><h2>' +
         esc(selected.fullName) +
         "</h2><p>" +
-        esc(selected.email || "") +
+        esc(selected.contactEmail || "E-posta kayıtlı değil") +
         "</p></div>" +
         '<div class="actions">' +
         badge(label(selected.role), "blue") +
+        (["agent", "secretary", "coordinator", "department_user"].includes(selected.role)
+          ? btn("Düzenle", "edit-staff", selected.id, "small", "edit")
+          : "") +
         (selected.role === "agent"
           ? btn("Sil", "delete-advisor", selected.id, "small danger", "trash")
           : "") +
         "</div>" +
-        '</div><div class="panel-body"><label class="form-field">Departman<select class="control" data-member-dept="' +
+        '</div><div class="panel-body"><p>Kullanıcı adı: <strong>' +
+        esc(selected.username || selected.contactEmail || selected.email || "Kayıtlı değil") +
+        '</strong></p><p>Telefon: ' + esc(selected.phone || "Kayıtlı değil") +
+        '</p>' + (["owner", "admin"].includes(selected.role) ? '<p>Tüm departmanlardan sorumlu</p>' : '<label class="form-field">Departman<select class="control" data-member-dept="' +
         esc(selected.id) +
         '">' +
         options(
@@ -1127,7 +1140,7 @@ export function team() {
           selected.departmentId,
           "Departman yok",
         ) +
-        "</select></label></div></section>"
+        "</select></label>") + "</div></section>"
       : empty("Ekip üyesi yok", "Önce danışman oluşturun veya davet edin.")) +
     '<section class="panel"><div class="panel-head"><h2>Departmanlar</h2>' +
     badge(state.departments.length) +
@@ -1150,9 +1163,7 @@ export function team() {
                 : "") +
               "</span>" +
               btn("Düzenle", "edit-department", d.id, "small") +
-              (d.permanent
-                ? ""
-                : btn("Sil", "delete-department", d.id, "small danger", "trash")) +
+              btn("Sil", "delete-department", d.id, "small danger", "trash") +
               "</div>",
           )
           .join("")
@@ -1284,15 +1295,13 @@ export async function company() {
                           "small",
                           "edit",
                         ) +
-                        (d.permanent
-                          ? ""
-                          : btn(
+                        btn(
                               "Sil",
                               "delete-department",
                               d.id,
                               "small danger",
                               "trash",
-                            )) +
+                            ) +
                         "</div>"
                       : "") +
                     "</div></section>",
@@ -1314,11 +1323,11 @@ export async function company() {
                 "</span><div><strong>" +
                 esc(m.fullName) +
                 '</strong><span class="sub">' +
-                esc(m.email) +
+                esc((m.username ? "Kullanıcı adı: " + m.username + " · " : "") + (m.contactEmail || "E-posta kayıtlı değil")) +
                 "</span></div></div></td><td>" +
                 badge(label(m.role), m.role === "owner" ? "blue" : "") +
                 "</td><td>" +
-                (manager()
+                (["owner", "admin"].includes(m.role) ? "Tüm departmanlar" : manager()
                   ? '<select class="control" data-member-dept="' +
                     esc(m.id) +
                     '" aria-label="' +
@@ -1336,6 +1345,7 @@ export async function company() {
                 "</td>" +
                 (manager()
                   ? "<td>" +
+                    (["agent", "secretary", "coordinator", "department_user"].includes(m.role) ? btn("Düzenle", "edit-staff", m.id, "small", "edit") : "") +
                     (m.role === "agent"
                       ? btn("Sil", "delete-advisor", m.id, "small danger", "trash")
                       : "") +
@@ -1510,12 +1520,19 @@ export function search() {
   );
 }
 export const renderers = {
+  department: () => heading() + (state.departments.length ? state.departments.map(d =>
+    '<section class="panel"><div class="panel-head"><h2>' + esc(d.name) + '</h2></div><div class="panel-body"><p>' +
+    esc(d.description || "Departmanınız sistem yöneticisi tarafından yönetilir.") +
+    '</p><p>Bu panelde yalnızca kendi eklediğiniz müşteri ve portföyler gösterilir.</p></div></section>').join("") : empty("Departman atanmamış", "Departman ataması için sistem yöneticinizle görüşün.")),
   audit: auditView,
   inbox,
   sales: salesView,
   finance: financeView,
   network: networkView,
-  reports: reportsView,
+  reports: () => state.session.role === "department_user" ?
+    heading() + '<div class="metrics">' + metric("Portföylerim", state.properties.length, "Kendi eklediğiniz portföyler") +
+    metric("Müşterilerim", state.customers.length, "Kendi eklediğiniz müşteriler") +
+    metric("Açık görevlerim", state.tasks.filter(t => !t.isCompleted).length, "Size atanan görevler") + '</div>' : reportsView(),
   dashboard,
   properties,
   customers,
@@ -1592,17 +1609,13 @@ export function authView(mode = "login", invite = null) {
         )
       : "") +
     '<label class="form-field" for="auth-password"><span>Parola</span><span class="password-wrap"><input class="control" id="auth-password" name="password" type="password" required ' +
-    (register ? 'minlength="12"' : "") +
-    ' maxlength="256" autocomplete="' +
+    ' autocomplete="' +
     (register ? "new-password" : "current-password") +
     '" placeholder="' +
-    (register ? "En az 12 karakter" : "Parolanız") +
+    "Parolanız" +
     '">' +
     iconBtn("eye", "Parolayı göster veya gizle", "toggle-password") +
     "</span>" +
-    (register
-      ? "<small>En az 12 karakter. Birkaç sözcükten oluşan bir parola kullanabilirsiniz.</small>"
-      : "") +
     '</label><button class="btn primary" type="submit">' +
     (accept
       ? "Daveti kabul et"

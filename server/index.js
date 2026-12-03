@@ -1094,6 +1094,8 @@ async function handleRequest(req, res) {
           userId: m.userId,
           fullName: u ? u.fullName : "Bilinmeyen Kullanıcı",
           email: u ? u.username || u.email : "",
+          username: u?.username || "",
+          contactEmail: u?.email?.endsWith("@local.invalid") ? "" : u?.email || "",
           phone: u ? u.phone : "",
           role: m.role,
           departmentId: dept ? dept.id : null,
@@ -1430,8 +1432,10 @@ async function handleRequest(req, res) {
         );
         if (idx === -1)
           return jsonResponse(res, 404, { error: "Departman bulunamadı." });
-        if (lockedDb.departments[idx].permanent)
-          return jsonResponse(res, 409, { error: "Genel Koordinasyon silinemez." });
+        if (lockedDb.departments[idx].permanent) {
+          const company = lockedDb.companies.find(c => c.id === currentCompanyId);
+          company.coordinationDepartmentDeleted = true;
+        }
 
         lockedDb.departments.splice(idx, 1);
 
@@ -1538,6 +1542,8 @@ async function handleRequest(req, res) {
         );
         if (!mem)
           return jsonResponse(res, 404, { error: "Çalışan kaydı bulunamadı." });
+        if (["owner", "admin"].includes(mem.role))
+          return jsonResponse(res, 400, { error: "Sistem yöneticisine departman atanamaz." });
 
         mem.departmentId = targetDeptId;
 

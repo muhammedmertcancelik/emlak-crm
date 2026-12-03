@@ -68,8 +68,8 @@ async function handle(req, res, auth, db, pathname) {
       .filter((row) => row.companyId === auth.companyId)
       .filter(
         (row) =>
-          isBroker(auth) ||
-          auth.membership.role === "secretary" ||
+          auth.membership.role === "department_user" ? row.createdById === auth.user.id : isBroker(auth) ||
+          ["secretary", "coordinator"].includes(auth.membership.role) ||
           (row.assignedToUserId || row.createdById) === auth.user.id,
       )
       .filter((row) => {
@@ -128,7 +128,7 @@ async function handle(req, res, auth, db, pathname) {
       items: items.slice((page - 1) * limit, page * limit).map((row) => ({
         ...row,
         isOwn: true,
-        canEdit: true,
+        canEdit: !["coordinator", "department_user"].includes(auth.membership.role),
         createdByName:
           db.users.find((u) => u.id === row.createdById)?.fullName || null,
       })),

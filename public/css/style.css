@@ -19,6 +19,34 @@
 body {
   margin: 0;
 }
+.staff-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  background: #f4f7fd;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+.staff-profile .avatar {
+  width: 52px;
+  height: 52px;
+  font-size: 1rem;
+}
+.staff-profile p {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 5px;
+}
+.staff-edit-section + .staff-edit-section {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 24px;
+}
+.staff-edit-section h3 {
+  margin-bottom: 16px;
+}
 .nav-scrim {
   display: none;
 }

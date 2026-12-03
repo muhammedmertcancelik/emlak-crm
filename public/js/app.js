@@ -5,13 +5,16 @@ import {
   networkConnectForm,
 } from "./office.js";
 import { distributionForm, rulesForm, paymentForm } from "./accounting.js";
-import { state, esc, icon, btn, api, loadData, toast, empty } from "./core.js";
+import { state, esc, btn, api, loadData, toast, empty } from "./core.js";
 import { pages, shell, renderers, authView } from "./views.js";
+import { messageForm } from "./coordination.js";
 import {
   receiptForm,
   expenseForm,
   voidExpense,
   correctSale,
+  staffPasswordForm,
+  staffEditForm,
 } from "./broker.js";
 import {
   closeDialog,
@@ -42,6 +45,10 @@ function auth(mode = "login") {
 }
 async function render() {
   if (!state.session) return;
+  if (state.session.role === "department_user" && !["dashboard", "properties", "customers", "tasks", "inbox", "reports", "department", "settings", "guide", "search"].includes(state.page)) {
+    state.page = "dashboard";
+    location.hash = "dashboard";
+  }
   const version = ++renderVersion;
   const main = document.getElementById("main");
   if (!main) return;
@@ -129,7 +136,15 @@ async function mutate(
   toast(message);
 }
 const actions = {
+  "send-message": messageForm,
+  "read-message": id => mutate("/messages/" + encodeURIComponent(id) + "/read", "POST", {}, "Mesaj okundu."),
+  "remove-message": id => {
+    if (!confirm("Mesaj kendi kutunuzdan silinsin mi? Karşı tarafın kopyası korunur.")) return;
+    return mutate("/messages/" + encodeURIComponent(id) + (state.filters.messageFolder === "sent" ? "?sent=true" : ""), "DELETE", {}, "Mesaj kutunuzdan silindi.");
+  },
   receipt: receiptForm,
+  "staff-password": staffPasswordForm,
+  "edit-staff": staffEditForm,
   "new-expense": expenseForm,
   "void-expense": voidExpense,
   "correct-sale": correctSale,
@@ -166,9 +181,12 @@ const actions = {
   },
   "auth-login": () => auth("login"),
   "auth-register": () => auth("register"),
-  "toggle-password": () => {
-    const el = document.getElementById("auth-password");
+  "toggle-password": (id, button) => {
+    const el = document.getElementById(id || "auth-password");
+    if (!el) return;
     el.type = el.type === "password" ? "text" : "password";
+    button?.setAttribute("aria-pressed", String(el.type === "text"));
+    button?.setAttribute("aria-label", el.type === "text" ? "Parolayı gizle" : "Parolayı göster");
   },
   logout: async () => {
     await api("/auth/logout", { method: "POST", body: {} });
@@ -177,6 +195,7 @@ const actions = {
     state.properties = [];
     state.customers = [];
     state.tasks = [];
+    state.messages = [];
     state.members = [];
     state.departments = [];
     state.filters = {};
@@ -411,6 +430,14 @@ document.addEventListener("submit", async (event) => {
       if (isActiveForm()) closeDialog();
       await refresh();
       toast("Kayıt başarıyla kaydedildi.");
+      if (state.createdStaffCredentials) {
+        const credentials = state.createdStaffCredentials;
+        delete state.createdStaffCredentials;
+        showDialog("Oluşturulan giriş bilgileri",
+          '<div class="dialog-body"><p>Kullanıcı adı: <strong>' + esc(credentials.username) +
+          '</strong></p><p>İlk parola: <strong>' + esc(credentials.initialPassword) +
+          '</strong></p></div>');
+      }
     }
   } catch (error) {
     if (errorNode?.isConnected) {
@@ -496,10 +523,13 @@ setInterval(async () => {
   if (!state.session || document.hidden) return;
   const session = state.session;
   try {
-    const tasks = await api("/followups?onlyMine=true");
+    const [tasks, messages] = await Promise.all([api("/followups?onlyMine=true"), api("/messages")]);
     if (state.session !== session) return;
     const known = new Set(state.tasks.map((task) => task.id));
     const fresh = tasks.filter((task) => !known.has(task.id) && !task.readAt);
+    const knownMessages = new Set((state.messages || []).map(m => m.id));
+    const freshMessages = messages.filter(m => !knownMessages.has(m.id) && !m.readAt);
+    state.messages = messages;
     const ownIds = new Set(tasks.map((task) => task.id));
     state.tasks = [
       ...state.tasks.filter(
@@ -509,9 +539,10 @@ setInterval(async () => {
       ...tasks,
     ];
     if (fresh.length) toast(fresh.length + " yeni görev atandı.");
+    if (freshMessages.length) toast(freshMessages.length + " yeni mesajınız var.");
     const link = document.querySelector('a[href="#inbox"]');
     if (link) {
-      const unread = tasks.filter((task) => !task.readAt).length;
+      const unread = tasks.filter((task) => !task.readAt).length + messages.filter(m => !m.readAt).length;
       link.setAttribute("title", unread + " okunmamış görev");
       const badge = link.querySelector(".nav-count");
       if (badge) badge.textContent = unread;

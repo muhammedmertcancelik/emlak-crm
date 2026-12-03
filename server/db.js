@@ -31,7 +31,17 @@ function isCoordinationName(name) {
 
 function ensureCoordinationDepartments(data) {
   data.departments ||= [];
+  for (const member of data.companyMemberships || []) {
+    if (!["owner", "admin"].includes(member.role)) continue;
+    member.departmentId = null;
+    for (const department of data.departments) {
+      if (department.companyId !== member.companyId) continue;
+      department.assignedUserIds = (department.assignedUserIds || []).filter(id => id !== member.userId);
+      if (department.leaderUserId === member.userId) department.leaderUserId = null;
+    }
+  }
   for (const company of data.companies || []) {
+    if (company.coordinationDepartmentDeleted) continue;
     const id = "coordination-" + company.id;
     let department = data.departments.find(
       (d) =>
@@ -85,7 +95,7 @@ function writeDB(data) {
   ensureCoordinationDepartments(data);
   for (const member of data.companyMemberships || []) {
     if (
-      !["agent", "secretary"].includes(member.role) ||
+      !["agent", "secretary", "coordinator", "department_user"].includes(member.role) ||
       member.status !== "active"
     )
       continue;

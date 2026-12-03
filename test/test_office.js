@@ -400,8 +400,9 @@ const server = require("../server/index");
   assert.equal(coordination.name, "Genel Koordinasyon");
   assert.equal(
     (await request("/departments/" + coordination.id, token, null, "DELETE")).status,
-    409,
+    200,
   );
+  assert.ok(!(await request("/departments", token)).data.some(item => item.id === coordination.id));
   const remainingMembers = (await request("/companies/members", token)).data;
   assert.equal(
     remainingMembers.find((member) => member.userId === advisorId).departmentId,

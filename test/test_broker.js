@@ -7,9 +7,9 @@ const server = require("../server/index");
 (async () => {
   if (!server.listening) await once(server, "listening");
   const base = "http://127.0.0.1:" + server.address().port + "/api";
-  async function request(path, token, body) {
+  async function request(path, token, body, method = body ? "POST" : "GET") {
     const response = await fetch(base + path, {
-      method: body ? "POST" : "GET",
+      method,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -237,6 +237,71 @@ const server = require("../server/index");
     200,
   );
   assert.ok(readDB().followUps.find((t) => t.id === task.data.id).readAt);
+  const createdCoordinator = await request("/staff", token, {
+    username: "coord", password: "coord", fullName: "Coordinator", role: "coordinator",
+  });
+  assert.equal(createdCoordinator.status, 201);
+  const coordinationLogin = await request("/auth/login", null, { email: "coord", password: "coord" });
+  assert.equal(coordinationLogin.status, 200);
+  const coordinatorToken = coordinationLogin.data.token;
+  assert.equal((await request("/records/properties", coordinatorToken)).data.total, 65);
+  assert.equal((await request("/customers/c", coordinatorToken)).status, 200);
+  assert.equal((await request("/finance", coordinatorToken)).status, 403);
+  assert.equal((await request("/broker/overview", coordinatorToken)).status, 403);
+  assert.equal((await request("/properties/p0", coordinatorToken, { title: "Forbidden" }, "PUT")).status, 403);
+  assert.equal((await request("/properties/p0", coordinatorToken, undefined, "DELETE")).status, 403);
+  assert.equal((await request("/customers/c", coordinatorToken, undefined, "DELETE")).status, 403);
+  assert.equal((await request("/followups", coordinatorToken, { title: "Forbidden" })).status, 403);
+  assert.equal((await request("/staff", coordinatorToken, { username: "Forbidden" })).status, 403);
+  const message = { recipientIds: [owner.user.id], text: "Customer follow-up", requestId: "message-1" };
+  assert.equal((await request("/messages", coordinatorToken, message)).status, 201);
+  assert.equal((await request("/messages", coordinatorToken, message)).status, 201);
+  const inbox = (await request("/messages", token)).data;
+  assert.equal(inbox.length, 1);
+  assert.equal((await request("/messages", other.token)).data.length, 0);
+  assert.equal((await request("/messages", coordinatorToken, { ...message, requestId: "foreign", recipientIds: [other.user.id] })).status, 400);
+  assert.equal((await request("/messages/" + inbox[0].id + "/read", coordinatorToken, {})).status, 404);
+  assert.equal((await request("/messages/" + inbox[0].id + "/read", token, {})).status, 200);
+  assert.ok((await request("/messages?sent=true", coordinatorToken)).data[0].readAt);
+  const restoredMember = (await request("/companies/members", token)).data.find(m => m.username === "coord");
+  assert.equal((await request("/staff", token, { username: "department", password: "dept", role: "department_user" })).status, 201);
+  const departmentLogin = (await request("/auth/login", null, { email: "department", password: "dept" })).data;
+  const departmentToken = departmentLogin.token;
+  const departmentUser = departmentLogin.user.id;
+  await withDBLock((data, save) => {
+    for (const kind of ["properties", "customers"]) {
+      data[kind].push({ id: "dept-own-" + kind, companyId, createdById: departmentUser, assignedToUserId: "advisor", title: "Own", name: "Own", status: "aktif", createdAt: new Date().toISOString() });
+      data[kind].push({ id: "dept-assigned-" + kind, companyId, createdById: "advisor", assignedToUserId: departmentUser, title: "Private", name: "Private", createdAt: new Date().toISOString() });
+    }
+    save(data);
+  });
+  for (const kind of ["properties", "customers"]) {
+    assert.equal((await request("/records/" + kind, departmentToken)).data.total, 1);
+    const ownList = await request("/" + kind, departmentToken);
+    assert.equal(ownList.data.length, 1);
+    assert.equal(ownList.data[0].id, "dept-own-" + kind);
+    assert.equal((await request("/" + kind + "/dept-assigned-" + kind, departmentToken)).status, 404);
+    assert.equal((await request("/" + kind + "/dept-own-" + kind, departmentToken)).status, 200);
+    assert.equal((await request("/" + kind + "/dept-own-" + kind, departmentToken, {}, "PUT")).status, 403);
+    assert.equal((await request("/" + kind + "/dept-own-" + kind, departmentToken, undefined, "DELETE")).status, 403);
+    const payload = kind === "properties" ? { title: "New", price: 1000 } : { name: "New", phone: "555" };
+    const created = await request("/" + kind, departmentToken, payload);
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal((await request("/" + kind, departmentToken, { ...payload, assignedToUserId: "advisor" })).status, 403);
+  }
+  for (const path of ["/finance", "/reports", "/broker/overview", "/backup"])
+    assert.equal((await request(path, departmentToken)).status, 403);
+  assert.equal((await request("/staff", departmentToken, {})).status, 403);
+  assert.equal((await request("/departments", departmentToken)).data.length, 1);
+  assert.equal((await request("/staff/" + restoredMember.id, token, undefined, "DELETE")).status, 200);
+  assert.equal((await request("/staff", other.token, { username: "coord", password: "foreign" })).status, 409);
+  assert.equal((await request("/staff", token, { username: "coord", password: "new-coord", role: "coordinator" })).status, 201);
+  const restoredLogin = await request("/auth/login", null, { email: "coord", password: "new-coord" });
+  assert.equal(restoredLogin.status, 200);
+  assert.equal(restoredLogin.data.user.id, restoredMember.userId);
+  assert.equal((await request("/auth/login", null, { email: "coord", password: "coord" })).status, 401);
+  assert.equal((await request("/companies/members", coordinatorToken)).status, 401);
+  assert.equal((await request("/staff", token, { username: "coord", password: "duplicate" })).status, 409);
   console.log(
     "PASS: broker receipts, retries, expenses, ledger, correction, cancellation, audit, pagination and read status.",
   );

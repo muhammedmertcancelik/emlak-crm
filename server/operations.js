@@ -10,7 +10,19 @@ const owns = (record, auth) =>
   (record.assignedToUserId || record.createdById) === auth.user.id;
 function scope(db, auth) {
   if (broker(auth)) return;
+  if (auth.membership.role === "department_user") {
+    for (const key of ["properties", "customers"])
+      db[key] = (db[key] || []).filter(row => row.companyId === auth.companyId && row.createdById === auth.user.id);
+    db.followUps = (db.followUps || []).filter(row => row.companyId === auth.companyId && row.assignedToUserId === auth.user.id);
+    db.departments = (db.departments || []).filter(row => row.companyId === auth.companyId && row.id === auth.membership.departmentId);
+    return;
+  }
   if (auth.membership.role === "secretary") return;
+  if (auth.membership.role === "coordinator") {
+    for (const key of ["properties", "customers", "followUps"])
+      db[key] = (db[key] || []).filter(row => row.companyId === auth.companyId);
+    return;
+  }
   for (const key of ["properties", "customers"])
     db[key] = (db[key] || []).filter(
       (x) => x.companyId === auth.companyId && owns(x, auth),
@@ -39,6 +51,8 @@ function requireBroker(auth) {
   if (!broker(auth)) fail("Bu işlem broker yetkisi gerektirir.", 403);
 }
 async function handle(req, res, auth, db, pathname) {
+  if (await require("./coordination").handle(req, res, auth, db, pathname)) return true;
+  require("./coordination").restrict(req, auth, pathname);
   if (await require("./broker").handle(req, res, auth, db, pathname))
     return true;
   if (await accounting.handle(req, res, auth, db, pathname)) return true;
@@ -87,6 +101,8 @@ async function handle(req, res, auth, db, pathname) {
         (item) => item.id === id && item.companyId === auth.companyId,
       );
     const merged = { ...existing, ...body };
+    if (auth.membership.role === "department_user" && body.assignedToUserId && body.assignedToUserId !== auth.user.id)
+      fail("Yalnızca kendi adınıza kayıt ekleyebilirsiniz.", 403);
     if (
       collection === "customers" &&
       (merged.preferredFloorTypes || []).some(
@@ -238,24 +254,40 @@ async function handle(req, res, auth, db, pathname) {
         departmentId: "string",
         role: "string",
       },
-      ["username", "password", "fullName", "departmentId", "role"],
+      [],
     );
-    if (/\s/.test(body.username)) fail("Kullanıcı adında boşluk olmamalı.");
-    if (!["agent", "secretary"].includes(body.role)) fail("Geçersiz rol.");
+    body.username = body.username?.trim() || "danisman-" + crypto.randomBytes(4).toString("hex");
+    body.password ||= crypto.randomBytes(9).toString("base64url");
+    body.fullName = body.fullName?.trim() || body.username;
+    body.role ||= "agent";
+    if (!["agent", "secretary", "coordinator", "department_user"].includes(body.role)) fail("Geçersiz rol.");
     const passwordHash = hashPassword(body.password);
     await withDBLock((data, save) => {
+      const existingUser = data.users.find(u => [u.username, u.email].some(v => v?.toLowerCase() === body.username.toLowerCase()));
+      const existingMemberships = existingUser ? data.companyMemberships.filter(m => m.userId === existingUser.id) : [];
+      const restorable = existingMemberships.find(m => m.companyId === companyId && m.status === "inactive" && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
+      const canRestore = restorable && existingMemberships.every(m => m.companyId === companyId && m.status === "inactive" && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
       if (
-        data.users.some((u) =>
-          [u.username, u.email].some(
-            (v) => v?.toLowerCase() === body.username.toLowerCase(),
-          ),
-        )
+        existingUser && !canRestore
       )
-        fail("Kullanıcı adı kullanılıyor.", 409);
+        fail("Bu kullanıcı adıyla bir hesap zaten var. Mevcut hesabın panelini Danışmanlar → Düzenle bölümünden değiştirebilir veya farklı bir kullanıcı adı seçebilirsiniz. Kullanıcı adını boş bırakırsanız otomatik oluşturulur.", 409);
       const dept = (data.departments || []).find(
-        (d) => d.id === body.departmentId && d.companyId === companyId,
+        (d) => (!body.departmentId || d.id === body.departmentId) && d.companyId === companyId,
       );
       if (!dept) fail("Bu ofise ait departman seçin.");
+      if (canRestore) {
+        existingUser.passwordHash = passwordHash;
+        existingUser.authVersion = (existingUser.authVersion || 0) + 1;
+        existingUser.mustChangePassword = false;
+        existingUser.status = "active";
+        existingUser.fullName = body.fullName;
+        restorable.status = "active";
+        restorable.role = body.role;
+        restorable.departmentId = dept.id;
+        require("./broker").audit(data, auth, "staff_reactivated", existingUser.id, existingUser.fullName);
+        save(data);
+        return;
+      }
       const id = crypto.randomUUID();
       data.users.push({
         id,
@@ -280,9 +312,64 @@ async function handle(req, res, auth, db, pathname) {
       ];
       save(data);
     });
-    return send({ success: true }, 201);
+    return send({ success: true, username: body.username, initialPassword: body.password }, 201);
+  }
+  const passwordMatch = pathname.match(/^\/api\/staff\/([^/]+)\/password$/);
+  if (passwordMatch && req.method === "POST") {
+    requireBroker(auth);
+    const body = await parseBody(req);
+    validateFields(body, { password: "string" }, ["password"]);
+    const passwordHash = hashPassword(body.password);
+    await withDBLock((data, save) => {
+      const member = members(data, companyId).find(m => m.id === passwordMatch[1] && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
+      if (!member) fail("Danışman bulunamadı.", 404);
+      if (data.companyMemberships.some(m => m.userId === member.userId && m.companyId !== companyId && m.status === "active"))
+        fail("Birden fazla ofiste çalışan kullanıcı parolasını kendi hesabından değiştirmeli.");
+      const user = data.users.find(u => u.id === member.userId);
+      if (!user) fail("Kullanıcı bulunamadı.", 404);
+      user.passwordHash = passwordHash;
+      user.authVersion = (user.authVersion || 0) + 1;
+      user.mustChangePassword = false;
+      require("./broker").audit(data, auth, "staff_password_reset", member.userId, user.fullName);
+      save(data);
+    });
+    return send({ success: true });
   }
   const staffMatch = pathname.match(/^\/api\/staff\/([^/]+)$/);
+  if (staffMatch && req.method === "PUT") {
+    requireBroker(auth);
+    const body = await parseBody(req);
+    validateFields(body, { fullName: "string", username: "string", email: "string", phone: "string", password: "string", role: "string" }, []);
+    if (body.role && !["agent", "secretary", "coordinator", "department_user"].includes(body.role)) fail("Ge?ersiz rol.");
+    let fullName = (body.fullName || "").trim();
+    let username = (body.username || "").trim().toLowerCase();
+    const email = (body.email || "").trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("Geçerli bir e-posta girin.");
+    const passwordHash = body.password ? hashPassword(body.password) : null;
+    await withDBLock((data, save) => {
+      const member = members(data, companyId).find(m => m.id === staffMatch[1] && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
+      if (!member) fail("Çalışan bulunamadı.", 404);
+      if (data.companyMemberships.some(m => m.userId === member.userId && m.companyId !== companyId && m.status === "active"))
+        fail("Birden fazla ofiste çalışan kullanıcı bilgilerini kendi hesabından güncellemeli.");
+      const user = data.users.find(u => u.id === member.userId);
+      if (!user) fail("Kullanıcı bulunamadı.", 404);
+      if (!username && !email) username = user.username || "danisman-" + crypto.randomBytes(4).toString("hex");
+      fullName ||= user.fullName || username;
+      if (body.role) member.role = body.role;
+      const identifiers = [username, email].filter(Boolean);
+      if (data.users.some(u => u.id !== user.id && [u.username, u.email].some(value => value && identifiers.includes(value.toLowerCase()))))
+        fail("Kullanıcı adı veya e-posta başka bir hesapta kullanılıyor.", 409);
+      Object.assign(user, { fullName, username, email: email || user.id + "@local.invalid", phone: (body.phone || "").trim() });
+      if (passwordHash) {
+        user.passwordHash = passwordHash;
+        user.authVersion = (user.authVersion || 0) + 1;
+        user.mustChangePassword = false;
+      }
+      require("./broker").audit(data, auth, "staff_updated", user.id, fullName);
+      save(data);
+    });
+    return send({ success: true });
+  }
   if (staffMatch && req.method === "DELETE") {
     requireBroker(auth);
     await withDBLock((data, save) => {
@@ -294,7 +381,7 @@ async function handle(req, res, auth, db, pathname) {
       )
         fail("Bu işlem broker yetkisi gerektirir.", 403);
       const advisor = activeMembers.find(
-        (m) => m.id === staffMatch[1] && m.role === "agent",
+        (m) => m.id === staffMatch[1] && ["agent", "secretary", "coordinator", "department_user"].includes(m.role),
       );
       if (!advisor) fail("Danışman bulunamadı.", 404);
       advisor.status = "inactive";

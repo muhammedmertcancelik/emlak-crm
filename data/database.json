@@ -694,18 +694,21 @@
       "username": "elanureripek@emlaktakip.com",
       "email": "fa704833-fab4-4f65-8040-e0d93fb132c2@local.invalid",
       "fullName": "Elanur Eripek",
-      "passwordHash": "scrypt:f9be046be1898252c1b059316aa29624:e7b25ba1cd1b5d98efc99f94a720532d15303fa2102ffc716b5a9d8766e127937668156fcfdbd108b968915f71a06147ee0530be19023bf3e493e6d6cac40305",
+      "passwordHash": "scrypt:9ca73412af040455d5599a3d7e7071e5:50f941fa44a563dbb94f71c739aa9a4613f68c3d71c9cafe981f22702a4d8f519676168797d6bfe887477bc11d8d0e2c7f278a85604db4da6fe06e782f48d194",
       "status": "active",
-      "createdAt": "2026-11-26T14:21:01.326Z"
+      "createdAt": "2026-11-26T14:21:01.326Z",
+      "authVersion": 1,
+      "mustChangePassword": false
     },
     {
       "id": "0e4f8a77-db21-40e0-afa1-9de251426c1f",
-      "username": "arifkok@emlaktakip.com",
+      "username": "arifsantur@emlaktakip.com",
       "email": "0e4f8a77-db21-40e0-afa1-9de251426c1f@local.invalid",
-      "fullName": "Arif Kök",
+      "fullName": "Arif santur",
       "passwordHash": "scrypt:972a0402852cde38a5a25f8c7197e55e:e67975be4bd626771efd8571d1cc0a87a5c1c1f86dd5a5ae3c6e6da25e7e248f772eb39847c9493f1f83e6eb5b65a04a1ceee608560137f1b081b41445c9b991",
       "status": "active",
-      "createdAt": "2026-11-26T14:25:49.564Z"
+      "createdAt": "2026-11-26T14:25:49.564Z",
+      "phone": ""
     }
   ],
   "companyMemberships": [
@@ -724,7 +727,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:14:28.234Z"
+      "joinedAt": "2026-11-08T13:14:28.234Z",
+      "departmentId": null
     },
     {
       "id": "mem-838bf85d-f98f-4273-a79c-68cc01096dcd",
@@ -741,7 +745,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:14:28.170Z"
+      "joinedAt": "2026-11-08T13:14:28.170Z",
+      "departmentId": null
     },
     {
       "id": "mem-eb812591-7e6f-41d0-9fc2-8feced9d7b5b",
@@ -758,7 +763,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:09:16.891Z"
+      "joinedAt": "2026-11-08T13:09:16.891Z",
+      "departmentId": null
     },
     {
       "id": "mem-aece433f-1f00-41e3-a93a-9b60564bd43f",
@@ -775,7 +781,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:09:16.829Z"
+      "joinedAt": "2026-11-08T13:09:16.829Z",
+      "departmentId": null
     },
     {
       "id": "mem-96ac6d25-d1e0-4d5d-bb40-578f9fd3eb7b",
@@ -792,7 +799,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:04:17.154Z"
+      "joinedAt": "2026-11-08T13:04:17.154Z",
+      "departmentId": null
     },
     {
       "id": "mem-52d002d8-61e4-4f0f-a5c0-6534b8214896",
@@ -809,7 +817,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T13:04:17.094Z"
+      "joinedAt": "2026-11-08T13:04:17.094Z",
+      "departmentId": null
     },
     {
       "id": "mem-f7b6bc44-09d9-4182-9c9e-2cef45e3da5b",
@@ -826,7 +835,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:49:58.925Z"
+      "joinedAt": "2026-11-08T12:49:58.925Z",
+      "departmentId": null
     },
     {
       "id": "mem-cdc59e0e-6f31-4779-944c-1b52460ffcfa",
@@ -843,7 +853,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:49:58.835Z"
+      "joinedAt": "2026-11-08T12:49:58.835Z",
+      "departmentId": null
     },
     {
       "id": "mem-644aa690-40bc-4c99-b3bd-cfd3ce12c46f",
@@ -860,7 +871,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:19:16.343Z"
+      "joinedAt": "2026-11-08T12:19:16.343Z",
+      "departmentId": null
     },
     {
       "id": "mem-731e5712-5b46-45f4-af32-58598836d8b6",
@@ -877,7 +889,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:19:16.275Z"
+      "joinedAt": "2026-11-08T12:19:16.275Z",
+      "departmentId": null
     },
     {
       "id": "mem-33a78364-da6c-46da-a0ce-c8eaa992e14e",
@@ -894,7 +907,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:09:42.150Z"
+      "joinedAt": "2026-11-08T12:09:42.150Z",
+      "departmentId": null
     },
     {
       "id": "mem-2d980f8d-da3f-42b5-9de1-cf28190b03b3",
@@ -911,7 +925,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:09:42.084Z"
+      "joinedAt": "2026-11-08T12:09:42.084Z",
+      "departmentId": null
     },
     {
       "id": "mem-ab2cd9dc-f205-41d6-adaa-ad8a749d641d",
@@ -928,7 +943,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:06:06.415Z"
+      "joinedAt": "2026-11-08T12:06:06.415Z",
+      "departmentId": null
     },
     {
       "id": "mem-d15a9ee2-e621-4c8a-bfd6-51de54a42d88",
@@ -945,7 +961,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-11-08T12:06:06.343Z"
+      "joinedAt": "2026-11-08T12:06:06.343Z",
+      "departmentId": null
     },
     {
       "id": "mem-3f762920-81e3-49e1-82aa-018c7c6d25d7",
@@ -962,7 +979,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-19T00:05:28.619Z"
+      "joinedAt": "2026-10-19T00:05:28.619Z",
+      "departmentId": null
     },
     {
       "id": "mem-93707f09-1b68-4c32-b342-d6953d250c5a",
@@ -979,7 +997,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-19T00:05:28.569Z"
+      "joinedAt": "2026-10-19T00:05:28.569Z",
+      "departmentId": null
     },
     {
       "id": "mem-ca903bf6-39b2-4d99-adcc-8b216943a330",
@@ -996,7 +1015,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:31:46.139Z"
+      "joinedAt": "2026-10-18T22:31:46.139Z",
+      "departmentId": null
     },
     {
       "id": "mem-b07f42c7-dd4c-45a2-8801-16c921c821fc",
@@ -1013,7 +1033,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:31:46.078Z"
+      "joinedAt": "2026-10-18T22:31:46.078Z",
+      "departmentId": null
     },
     {
       "id": "mem-16080449-eda0-4100-912d-42006f269860",
@@ -1030,7 +1051,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:13:56.143Z"
+      "joinedAt": "2026-10-18T22:13:56.143Z",
+      "departmentId": null
     },
     {
       "id": "mem-af8b6d36-75a4-4a96-a0a2-823d1d380d99",
@@ -1047,7 +1069,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:13:56.062Z"
+      "joinedAt": "2026-10-18T22:13:56.062Z",
+      "departmentId": null
     },
     {
       "id": "mem-efc173a1-816d-4ae9-a8d8-077eb63d78ac",
@@ -1064,7 +1087,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:13:35.736Z"
+      "joinedAt": "2026-10-18T22:13:35.736Z",
+      "departmentId": null
     },
     {
       "id": "mem-0f91bc1f-1839-4d3e-a560-68cb1b827c45",
@@ -1081,7 +1105,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T22:13:35.682Z"
+      "joinedAt": "2026-10-18T22:13:35.682Z",
+      "departmentId": null
     },
     {
       "id": "mem-admin-1",
@@ -1098,7 +1123,8 @@
         "canShareToPool": true,
         "canBackupRestore": true
       },
-      "joinedAt": "2026-10-18T21:59:22.973Z"
+      "joinedAt": "2026-10-18T21:59:22.973Z",
+      "departmentId": null
     },
     {
       "id": "410ed48d-ebbc-46b3-b284-9e44c5bd15fd",
@@ -1140,7 +1166,7 @@
       "id": "dd9df5bf-84fb-41ec-976e-827ef40a88c2",
       "userId": "fa704833-fab4-4f65-8040-e0d93fb132c2",
       "companyId": "comp-default-1",
-      "role": "agent",
+      "role": "coordinator",
       "status": "active",
       "departmentId": "general-comp-default-1",
       "joinedAt": "2026-11-26T14:21:01.326Z"
@@ -1156,137 +1182,8 @@
     }
   ],
   "invitations": [],
-  "properties": [
-    {
-      "id": "prop-7a17f0fb-c7c7-4e02-bb15-abdca6bc6a2b",
-      "companyId": "comp-default-1",
-      "createdById": "user-admin-1",
-      "assignedToUserId": "user-admin-1",
-      "shareStatus": "private",
-      "title": "asd",
-      "description": "",
-      "type": "daire",
-      "status": "satildi",
-      "price": 150000,
-      "currency": "TRY",
-      "portfolioCode": "PORT-503",
-      "neighborhood": "Kavurma",
-      "siteName": "",
-      "isSite": false,
-      "district": "Edremit",
-      "city": "Van",
-      "address": "",
-      "buildingAge": 0,
-      "grossArea": null,
-      "netArea": 0,
-      "floor": null,
-      "totalFloors": null,
-      "floorType": "ara_kat",
-      "rooms": "3+1",
-      "bathrooms": 1,
-      "hasBalcony": false,
-      "facade": "kuzey",
-      "heating": "dogalgaz",
-      "hasElevator": false,
-      "hasParking": false,
-      "furnishedStatus": "esyasiz",
-      "features": [],
-      "estimatedRent": null,
-      "monthlyDues": null,
-      "monthlyExpenses": 0,
-      "tenantStatus": "bos",
-      "deedStatus": "kat-mulkiyeti",
-      "legalEncumbrance": "Temiz Tapu (Şerh/İpotek Yok)",
-      "creditEligible": false,
-      "isSwap": false,
-      "authorizationStatus": "bekliyor",
-      "saleReason": "",
-      "negotiationMargin": 0,
-      "urgencyLevel": "orta",
-      "priceClass": "B",
-      "contactName": "",
-      "portfolioSource": "emlak",
-      "contactPhone": "",
-      "notes": "",
-      "images": [],
-      "videos": [],
-      "documents": [],
-      "readinessChecklist": {
-        "ownerAuthorized": false,
-        "pricingTermsAgreed": true,
-        "deedVerified": true,
-        "mediaPrepared": false,
-        "advisorTaskSet": false
-      },
-      "readinessScore": 2,
-      "readinessPercentage": 40,
-      "priceHistory": [
-        {
-          "price": 150000,
-          "currency": "TRY",
-          "date": "2026-11-26T14:28:10.255Z",
-          "note": "İlk kayıt fiyatı"
-        }
-      ],
-      "isFavorite": false,
-      "isArchived": false,
-      "createdAt": "2026-11-26T14:28:10.255Z",
-      "updatedAt": "2026-11-26T14:43:38.694Z"
-    }
-  ],
-  "customers": [
-    {
-      "id": "cust-aee0ed55-718d-42e5-b76d-66c9ff176028",
-      "companyId": "comp-default-1",
-      "createdById": "user-admin-1",
-      "assignedToUserId": "user-admin-1",
-      "shareStatus": "private",
-      "name": "kadir ",
-      "phone": "054454545",
-      "email": "",
-      "status": "kapandi_basarili",
-      "pipelineStatus": "kapandi_basarili",
-      "customerClass": "B",
-      "leadSource": "emlak",
-      "minBudget": null,
-      "maxBudget": 5200000,
-      "totalBudget": 5200000,
-      "creditAmount": 0,
-      "preferredTypes": [
-        "mustakil"
-      ],
-      "preferredStatuses": [],
-      "downPayment": null,
-      "usesCredit": false,
-      "purchaseTimeline": "1-3-ay",
-      "preferredCity": "Van",
-      "preferredDistricts": [
-        "İpekyolu"
-      ],
-      "preferredNeighborhoods": [
-        "Aşağıçitli"
-      ],
-      "preferredRooms": [
-        "1+1"
-      ],
-      "preferredFloorTypes": [],
-      "minNetArea": null,
-      "maxBuildingAge": null,
-      "maxMonthlyDues": null,
-      "requiresSite": false,
-      "requiresParking": false,
-      "furnishedPreference": "farketmez",
-      "purpose": "oturum",
-      "investmentGoal": null,
-      "kvkkConsent": false,
-      "contactPermission": false,
-      "notes": "",
-      "lastContactDate": "2026-11-26T14:28:43.579Z",
-      "nextMeetingDate": null,
-      "createdAt": "2026-11-26T14:28:43.579Z",
-      "updatedAt": "2026-11-26T14:43:38.694Z"
-    }
-  ],
+  "properties": [],
+  "customers": [],
   "followUps": [],
   "propertyShares": [],
   "customerShares": [],
@@ -2000,6 +1897,68 @@
       "recordId": "e320693b-4903-4ffc-9dd4-eba4e71d87b6",
       "details": "asd",
       "createdAt": "2026-11-26T14:43:38.694Z"
+    },
+    {
+      "id": "1b01d72f-de26-436c-bd82-7c324e21847d",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "staff_updated",
+      "recordId": "0e4f8a77-db21-40e0-afa1-9de251426c1f",
+      "details": "Arif santur",
+      "createdAt": "2026-11-28T07:55:10.785Z"
+    },
+    {
+      "id": "32f18a7d-98da-4d41-8b7a-50706a7964f2",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "staff_updated",
+      "recordId": "0e4f8a77-db21-40e0-afa1-9de251426c1f",
+      "details": "Arif santur",
+      "createdAt": "2026-11-28T07:55:20.994Z"
+    },
+    {
+      "id": "2d266144-a338-4b75-8712-101589f27a5d",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "saleId": "e320693b-4903-4ffc-9dd4-eba4e71d87b6",
+      "action": "distribution_paid",
+      "createdAt": "2026-11-28T09:26:25.117Z"
+    },
+    {
+      "id": "63e77661-9485-4fc2-b12b-044b4714d46b",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "sales_updated",
+      "recordId": "e320693b-4903-4ffc-9dd4-eba4e71d87b6",
+      "details": "asd",
+      "createdAt": "2026-11-28T09:26:25.117Z"
+    },
+    {
+      "id": "9b52af01-ae97-4143-a82f-224a04d4fd86",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "properties_deleted",
+      "recordId": "prop-7a17f0fb-c7c7-4e02-bb15-abdca6bc6a2b",
+      "details": "asd",
+      "createdAt": "2026-11-30T12:17:00.134Z"
+    },
+    {
+      "id": "a6cdf0f7-85d2-44f7-ad4b-cd6896e11a5f",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "customers_deleted",
+      "recordId": "cust-aee0ed55-718d-42e5-b76d-66c9ff176028",
+      "details": "kadir ",
+      "createdAt": "2026-11-30T12:17:03.053Z"
+    },
+    {
+      "id": "31df7f7f-8c2c-4b14-a456-f596a96b1fb5",
+      "companyId": "comp-default-1",
+      "userId": "user-admin-1",
+      "action": "staff_reactivated",
+      "recordId": "fa704833-fab4-4f65-8040-e0d93fb132c2",
+      "details": "Elanur Eripek",
+      "createdAt": "2026-11-30T12:30:59.807Z"
     }
   ],
   "subscriptions": [],
@@ -2037,7 +1996,7 @@
       "icon": "🏛️",
       "color": "#10b981",
       "description": "Satılık 1+1",
-      "leaderUserId": null,
+      "leaderUserId": "1ce43a35-2722-4a1a-8121-39a96e2d940d",
       "customCriteria": {
         "types": [
           "daire"
@@ -2055,7 +2014,7 @@
       ],
       "createdById": "user-admin-1",
       "createdAt": "2026-11-26T14:19:50.775Z",
-      "updatedAt": "2026-11-26T14:19:50.775Z"
+      "updatedAt": "2026-11-30T12:16:18.822Z"
     },
     {
       "id": "dept-1795702729498-0ab78d",
@@ -2165,7 +2124,7 @@
       "createdAt": "2026-11-26T14:24:24.143Z",
       "updatedAt": "2026-11-26T14:26:49.044Z",
       "description": "",
-      "leaderUserId": "fa704833-fab4-4f65-8040-e0d93fb132c2",
+      "leaderUserId": null,
       "permanent": true
     },
     {
@@ -2607,10 +2566,226 @@
       "deductions": 0,
       "net": 10000000,
       "distributable": 0,
-      "companyNet": 0,
+      "companyNet": 5000000,
       "allocations": [],
       "createdAt": "2026-11-26T14:43:38.694Z",
-      "createdById": "user-admin-1"
+      "createdById": "user-admin-1",
+      "accounting": {
+        "version": 2,
+        "saleId": "e320693b-4903-4ffc-9dd4-eba4e71d87b6",
+        "status": "finalized",
+        "baseCents": 10000000,
+        "transactionType": "satilik",
+        "propertyType": "daire",
+        "customerName": "kadir ",
+        "propertyTitle": "asd",
+        "advisor": {
+          "id": "ef1c82a3-cd43-45d9-ba0a-d9a222709a0f",
+          "name": "Mustafa Koray Kök"
+        },
+        "departmentKey": "sale_2",
+        "departmentName": "Satılık 2+1",
+        "crmDepartmentName": "Satılık 2+1",
+        "customerSource": {
+          "id": "company",
+          "type": "company",
+          "name": "Payidar Emlak",
+          "percent": 5
+        },
+        "portfolioSource": {
+          "id": "company",
+          "type": "company",
+          "name": "Payidar Emlak",
+          "percent": 5
+        },
+        "lines": [
+          {
+            "key": "closing",
+            "title": "İşlemi tamamlama",
+            "recipientId": "ef1c82a3-cd43-45d9-ba0a-d9a222709a0f",
+            "recipientType": "advisor",
+            "recipientName": "Mustafa Koray Kök",
+            "percent": 35,
+            "cents": 3500000
+          },
+          {
+            "key": "customer",
+            "title": "Müşteri katkısı",
+            "recipientId": "company",
+            "recipientType": "company",
+            "recipientName": "Payidar Emlak",
+            "percent": 5,
+            "cents": 500000
+          },
+          {
+            "key": "portfolio",
+            "title": "Portföy katkısı",
+            "recipientId": "company",
+            "recipientType": "company",
+            "recipientName": "Payidar Emlak",
+            "percent": 5,
+            "cents": 500000
+          },
+          {
+            "key": "corporate",
+            "title": "Şirket kurumsal payı",
+            "recipientId": "company",
+            "recipientType": "company",
+            "recipientName": "Payidar Emlak",
+            "percent": 40,
+            "cents": 4000000
+          },
+          {
+            "key": "team-0e4f8a77-db21-40e0-afa1-9de251426c1f",
+            "title": "Diğer danışmanların payı",
+            "recipientId": "0e4f8a77-db21-40e0-afa1-9de251426c1f",
+            "recipientType": "advisor",
+            "recipientName": "Arif santur",
+            "percent": 2,
+            "cents": 200000
+          },
+          {
+            "key": "team-1ce43a35-2722-4a1a-8121-39a96e2d940d",
+            "title": "Diğer danışmanların payı",
+            "recipientId": "1ce43a35-2722-4a1a-8121-39a96e2d940d",
+            "recipientType": "advisor",
+            "recipientName": "Mertcan Çelik",
+            "percent": 2,
+            "cents": 200000
+          },
+          {
+            "key": "team-33311374-a63b-47ac-b89c-c04ddaa06c37",
+            "title": "Diğer danışmanların payı",
+            "recipientId": "33311374-a63b-47ac-b89c-c04ddaa06c37",
+            "recipientType": "advisor",
+            "recipientName": "Mehmet Ali Taş",
+            "percent": 2,
+            "cents": 200000
+          },
+          {
+            "key": "team-64d553e1-2f19-44b5-82a9-7c01061c3c75",
+            "title": "Diğer danışmanların payı",
+            "recipientId": "64d553e1-2f19-44b5-82a9-7c01061c3c75",
+            "recipientType": "advisor",
+            "recipientName": "Kadir Akkoyun",
+            "percent": 2,
+            "cents": 200000
+          },
+          {
+            "key": "office",
+            "title": "Ofis gideri",
+            "recipientId": "office",
+            "recipientType": "expense",
+            "recipientName": "Ofis gideri",
+            "percent": 4,
+            "cents": 400000
+          },
+          {
+            "key": "coordination",
+            "title": "Genel danışman",
+            "recipientId": "fa704833-fab4-4f65-8040-e0d93fb132c2",
+            "recipientType": "advisor",
+            "recipientName": "Genel danışman",
+            "percent": 3,
+            "cents": 300000
+          }
+        ],
+        "beneficiaries": [
+          {
+            "id": "ef1c82a3-cd43-45d9-ba0a-d9a222709a0f",
+            "name": "Mustafa Koray Kök",
+            "type": "advisor",
+            "percent": 35,
+            "cents": 3500000,
+            "contributions": [
+              "İşlemi tamamlama"
+            ]
+          },
+          {
+            "id": "company",
+            "name": "Payidar Emlak",
+            "type": "company",
+            "percent": 50,
+            "cents": 5000000,
+            "contributions": [
+              "Müşteri katkısı",
+              "Portföy katkısı",
+              "Şirket kurumsal payı"
+            ]
+          },
+          {
+            "id": "0e4f8a77-db21-40e0-afa1-9de251426c1f",
+            "name": "Arif santur",
+            "type": "advisor",
+            "percent": 2,
+            "cents": 200000,
+            "contributions": [
+              "Diğer danışmanların payı"
+            ]
+          },
+          {
+            "id": "1ce43a35-2722-4a1a-8121-39a96e2d940d",
+            "name": "Mertcan Çelik",
+            "type": "advisor",
+            "percent": 2,
+            "cents": 200000,
+            "contributions": [
+              "Diğer danışmanların payı"
+            ]
+          },
+          {
+            "id": "33311374-a63b-47ac-b89c-c04ddaa06c37",
+            "name": "Mehmet Ali Taş",
+            "type": "advisor",
+            "percent": 2,
+            "cents": 200000,
+            "contributions": [
+              "Diğer danışmanların payı"
+            ]
+          },
+          {
+            "id": "64d553e1-2f19-44b5-82a9-7c01061c3c75",
+            "name": "Kadir Akkoyun",
+            "type": "advisor",
+            "percent": 2,
+            "cents": 200000,
+            "contributions": [
+              "Diğer danışmanların payı"
+            ]
+          },
+          {
+            "id": "office",
+            "name": "Ofis gideri",
+            "type": "expense",
+            "percent": 4,
+            "cents": 400000,
+            "contributions": [
+              "Ofis gideri"
+            ]
+          },
+          {
+            "id": "fa704833-fab4-4f65-8040-e0d93fb132c2",
+            "name": "Genel danışman",
+            "type": "advisor",
+            "percent": 3,
+            "cents": 300000,
+            "contributions": [
+              "Genel danışman"
+            ]
+          }
+        ],
+        "totalPercent": 100,
+        "unallocatedPercent": 0,
+        "unallocatedCents": 0,
+        "allocatedCents": 10000000,
+        "companyCents": 5000000,
+        "warnings": [],
+        "canFinalize": true,
+        "revision": "299cba2bc6998f9d2bcd0069ea3d4b50281e9f1476d58e726f11d9e4ac8a3eff",
+        "savedAt": "2026-11-28T09:26:25.117Z",
+        "savedById": "user-admin-1"
+      },
+      "distributedAt": "2026-11-28T09:26:25.117Z"
     }
   ],
   "awards": [],

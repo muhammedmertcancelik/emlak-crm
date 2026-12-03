@@ -78,7 +78,7 @@ async function handle(req, res, auth, db, pathname) {
       (m) => m.id === id && m.companyId === auth.companyId,
     );
     if (!media) fail("Dosya bulunamadı.", 404);
-    const broker = ["owner", "admin", "secretary"].includes(
+    const broker = ["owner", "admin", "secretary", "coordinator"].includes(
       auth.membership.role,
     );
     const accessible =
@@ -87,7 +87,7 @@ async function handle(req, res, auth, db, pathname) {
       (db.properties || []).some(
         (p) =>
           p.companyId === auth.companyId &&
-          (p.assignedToUserId || p.createdById) === auth.user.id &&
+          (auth.membership.role === "department_user" ? p.createdById : p.assignedToUserId || p.createdById) === auth.user.id &&
           [
             ...(p.images || []),
             ...(p.videos || []),

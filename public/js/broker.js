@@ -8,9 +8,18 @@ import {
   money,
   date,
   manager,
+  initials,
+  label,
+  iconBtn,
 } from "./core.js";
 import { formDialog } from "./forms.js";
 const cash = (cents) => money(cents / 100);
+const temporaryPassword = (required = false) =>
+  '<label class="form-field" for="staff-password"><span>Yeni geçici parola</span><span class="password-wrap">' +
+  '<input class="control" id="staff-password" name="password" type="password" autocomplete="new-password"' +
+  (required ? " required" : "") + '>' +
+  iconBtn("eye", "Parolayı göster veya gizle", "toggle-password", "staff-password") +
+  '</span></label>';
 const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" }).format(
     new Date(),
@@ -78,6 +87,39 @@ export function expenseForm() {
         },
       }),
   );
+}
+export function staffPasswordForm(id) {
+  const member = state.members.find(m => m.id === id);
+  formDialog("Yeni parola belirle",
+    '<p>' + esc(member?.fullName) + '</p>' +
+    temporaryPassword(true),
+    async (_, values) => api("/staff/" + encodeURIComponent(id) + "/password", { method: "POST", body: { password: values.get("password") } }),
+    [], "Yeni parola kaydedilince mevcut oturumlar kapanır.");
+}
+export async function staffEditForm(id) {
+  if (!manager()) return;
+  state.members = await api("/companies/members");
+  const member = state.members.find(m => m.id === id);
+  if (!member || !manager()) return;
+  formDialog("Danışman bilgileri",
+    '<div class="staff-profile"><span class="avatar">' + esc(initials(member.fullName)) +
+    '</span><div><strong>' + esc(member.fullName) + '</strong><p>' +
+    esc(label(member.role) + " · " + (member.departmentName || "Departman atanmamış")) + '</p></div></div>' +
+    '<section class="staff-edit-section"><h3>İletişim bilgileri</h3><div class="form-grid">' +
+    field("fullName", "Ad soyad", member.fullName, "text", false, 'autocomplete="name"') +
+    select("role", "Panel", [["agent", "Danışman"], ["secretary", "Sekreter"], ["coordinator", "Genel Koordinasyon"], ["department_user", "Departman paneli"]], member.role) +
+    field("phone", "Telefon", member.phone || "", "tel", false, 'autocomplete="tel" placeholder="Telefon kayıtlı değil"') +
+    field("email", "E-posta (isteğe bağlı)", member.contactEmail || "", "email", false, 'autocomplete="email" placeholder="E-posta kayıtlı değil"') +
+    '</div></section><section class="staff-edit-section"><h3>Giriş bilgileri</h3><div class="form-grid">' +
+    '<p class="muted">Hesap aktif. Mevcut şifre özetlenerek saklanır ve görüntülenemez. Aşağıdan yeni şifre belirleyebilirsiniz.</p>' +
+    field("username", "Aktif giriş kullanıcı adı", member.username || member.email || "", "text", false, 'autocomplete="off" placeholder="Kullanıcı adı kayıtlı değil"') +
+    temporaryPassword() +
+    '</div></section>',
+    async (_, values) => {
+      const body = Object.fromEntries(values);
+      if (!body.password) delete body.password;
+      await api("/staff/" + encodeURIComponent(id), { method: "PUT", body });
+    }, [], "", "Değişiklikleri kaydet");
 }
 export function voidExpense(id) {
   const requestId = crypto.randomUUID();

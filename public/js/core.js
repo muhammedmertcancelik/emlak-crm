@@ -3,6 +3,7 @@
   properties: [],
   customers: [],
   tasks: [],
+  messages: [],
   members: [],
   departments: [],
   page: "dashboard",
@@ -66,7 +67,9 @@ export const icon = (name) =>
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
   (icons[name] || icons.grid) +
   '"/></svg>';
+const blockedAction = action => ((state.session?.role === "department_user" && !["new-property", "new-customer", "quick-add"].includes(action) || state.session?.role === "coordinator") && /^(new-|edit-|delete-|share-|unshare-|archive-|restore|complete-task|quick-add|favorite|toggle-favorite|assign)/.test(action));
 export const btn = (text, action, id = "", style = "", symbol = "") =>
+  blockedAction(action) ? "" :
   '<button type="button" class="btn ' +
   style +
   '" data-action="' +
@@ -78,6 +81,7 @@ export const btn = (text, action, id = "", style = "", symbol = "") =>
   esc(text) +
   "</button>";
 export const iconBtn = (name, label, action, id = "", selected = false) =>
+  blockedAction(action) ? "" :
   '<button type="button" class="icon-btn' +
   (selected ? " selected" : "") +
   '" title="' +
@@ -92,6 +96,8 @@ export const iconBtn = (name, label, action, id = "", selected = false) =>
   icon(name) +
   "</button>";
 export const labels = {
+  coordinator: "Genel Koordinasyon",
+  department_user: "Departman paneli",
   secretary: "Sekreter",
   satilik: "Satılık",
   kiralik: "Kiralık",
@@ -202,11 +208,12 @@ export const initials = (value) =>
 export const norm = (value) => String(value || "").toLocaleLowerCase("tr-TR");
 export const manager = () => ["owner", "admin"].includes(state.session?.role);
 export const canEdit = (item) =>
+  !["coordinator", "department_user"].includes(state.session?.role) &&
   item.companyId === state.session?.company?.id &&
   (manager() ||
     (item.assignedToUserId || item.createdById) === state.session?.user?.id);
 export const canTask = (item) =>
-  manager() || item.assignedToUserId === state.session?.user?.id;
+  !["coordinator", "department_user"].includes(state.session?.role) && (manager() || item.assignedToUserId === state.session?.user?.id);
 export const safeImage = (value) =>
   typeof value === "string" &&
   (/^https:\/\//i.test(value) || /^\/[^/]/.test(value))
@@ -279,13 +286,14 @@ export async function api(path, { method = "GET", body, signal } = {}) {
   return data;
 }
 export async function loadData() {
-  const [properties, customers, tasks, members, departments] =
+  const [properties, customers, tasks, members, departments, messages] =
     await Promise.all([
       api("/properties?includeArchived=true&compact=true"),
       api("/customers?compact=true"),
       api("/followups"),
       api("/companies/members"),
       api("/departments"),
+      api("/messages"),
     ]);
   Object.assign(state, {
     properties,
@@ -293,6 +301,7 @@ export async function loadData() {
     tasks,
     members,
     departments,
+    messages,
     dataLoaded: true,
   });
 }
