@@ -170,16 +170,21 @@ const server = require("../server/index");
     ).status,
     403,
   );
-  assert.equal(
-    (
-      await request("/properties", token, {
-        title: "Fazla görsel",
-        price: 1,
-        images: Array(16).fill("https://example.com/a.jpg"),
-      })
-    ).status,
-    400,
-  );
+  const manyImages = Array.from({ length: 101 }, (_, i) => "https://example.test/" + i + ".jpg");
+  const photoProperty = await request("/properties", token, {
+    title: "Fotoğraf adedi sınırı yok", price: 1, images: manyImages,
+  });
+  assert.equal(photoProperty.status, 201);
+  assert.deepEqual(photoProperty.data.images, manyImages);
+  const expandedImages = Array.from({ length: 10001 }, (_, i) => "https://example.test/" + i + ".jpg");
+  assert.equal((await request("/properties/" + photoProperty.data.id, token,
+    { images: expandedImages }, "PUT")).status, 200);
+  assert.deepEqual((await request("/properties/" + photoProperty.data.id, token)).data.images, expandedImages);
+  for (const images of [[...manyImages, 42], [...manyImages, "javascript:alert(1)"]])
+    assert.equal((await request("/properties/" + photoProperty.data.id, token, { images }, "PUT")).status, 400);
+  assert.equal((await request("/properties/" + photoProperty.data.id, token,
+    { features: Array(101).fill("otopark") }, "PUT")).status, 400);
+  assert.equal((await request("/properties/" + photoProperty.data.id, token, undefined, "DELETE")).status, 200);
   const sale = {
     requestId: crypto.randomUUID(),
     propertyId: property.data.id,
@@ -428,7 +433,7 @@ const server = require("../server/index");
     assert.equal((await request(path, token)).status, 404);
   }
   console.log(
-    "PASS: üç rol, kullanıcı adı, atama izolasyonu, fotoğraf sınırı, satış ve muhasebe, tekrar deneme, rapor, konum ve ortak ağ anahtarı.",
+    "PASS: üç rol, kullanıcı adı, atama izolasyonu, fotoğraf adedi ve veri doğrulama, satış ve muhasebe, tekrar deneme, rapor, konum ve ortak ağ anahtarı.",
   );
 })()
   .catch((error) => {

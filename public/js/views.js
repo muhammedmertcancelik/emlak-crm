@@ -242,7 +242,15 @@ export function propertyTable(list, compact = false, pool = false) {
               ' m²<span class="sub">' +
               esc(label(p.type)) +
               "</span></td><td>" +
-              esc(pool ? p.ownerCompanyName : p.createdByName || "Atanmamış") +
+              esc(
+                pool
+                  ? p.ownerCompanyName
+                  : p.assignedToUserName ||
+                    state.members.find(
+                      (m) => m.userId === (p.assignedToUserId || p.createdById),
+                    )?.fullName ||
+                    p.createdByName || "Atanmamış",
+              ) +
               "</td>"
             : "") +
           '<td><div class="actions">' +
@@ -450,7 +458,7 @@ export function filterProperties(list) {
       (!f.min || p.price >= Number(f.min)) &&
       (!f.max || p.price <= Number(f.max)) &&
       (!f.rooms || p.rooms === f.rooms) &&
-      (!f.mine || p.createdById === state.session.user.id) &&
+      (!f.mine || (p.assignedToUserId || p.createdById) === state.session.user.id) &&
       (!f.favorite || p.isFavorite),
   );
 }
@@ -498,6 +506,19 @@ export async function properties() {
   const list = result.items;
   return (
     heading(btn("Portföy ekle", "new-property", "", "primary", "plus")) +
+    (state.session.role !== "department_user"
+      ? '<div class="tabs" role="group" aria-label="Portföy kapsamı">' +
+        [
+          ["office", "Tüm ofis portföyleri"],
+          ["mine", "Portföylerim"],
+        ]
+          .map(([value, title]) => {
+            const selected = value === "mine" ? !!f.mine : !f.mine;
+            return '<button type="button" class="tab' + (selected ? " active" : "") +
+              '" data-action="property-scope" data-id="' + value +
+              '" aria-pressed="' + selected + '">' + title + '</button>';
+          }).join("") + "</div>"
+      : "") +
     '<div class="toolbar">' +
     searchControl("Başlık, bölge veya portföy kodu ara") +
     selectFilter(
@@ -514,7 +535,7 @@ export async function properties() {
     (f.advanced ? " open" : "") +
     ' id="advanced-filters"><summary>Diğer filtreler' +
     (Object.keys(f).filter(
-      (k) => !["q", "status", "type", "advanced"].includes(k) && f[k],
+      (k) => !["q", "status", "type", "advanced", "mine", "page"].includes(k) && f[k],
     ).length
       ? " · Filtre uygulanıyor"
       : "") +
@@ -542,7 +563,6 @@ export async function properties() {
     ) +
     "</label>" +
     [
-      ["mine", "Yalnızca benim kayıtlarım"],
       ["favorite", "Favoriler"],
       ["archived", "Arşiv kayıtları"],
     ]

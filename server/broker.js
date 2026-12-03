@@ -3,6 +3,12 @@ const crypto = require("node:crypto");
 const { withDBLock } = require("./db");
 const { fail, parseBody, validateFields, jsonResponse } = require("./security");
 const accounting = require("./accounting");
+const {
+  responsibleUserId,
+  isResponsible,
+  canViewOfficeRecord,
+  canEditRecord,
+} = require("./record-access");
 const isBroker = (auth) => ["owner", "admin"].includes(auth.membership.role);
 const cents = (value) => {
   if (!Number.isFinite(value) || value < 0 || value > 1e12)
@@ -65,13 +71,7 @@ async function handle(req, res, auth, db, pathname) {
       Math.max(1, Math.floor(Number(params.get("limit")) || 30)),
     );
     const items = (db[kind] || [])
-      .filter((row) => row.companyId === auth.companyId)
-      .filter(
-        (row) =>
-          auth.membership.role === "department_user" ? row.createdById === auth.user.id : isBroker(auth) ||
-          ["secretary", "coordinator"].includes(auth.membership.role) ||
-          (row.assignedToUserId || row.createdById) === auth.user.id,
-      )
+      .filter((row) => canViewOfficeRecord(kind, row, auth))
       .filter((row) => {
         if (
           q &&
@@ -90,7 +90,12 @@ async function handle(req, res, auth, db, pathname) {
           ).includes(q)
         )
           return false;
-        if (params.get("mine") === "true" && row.createdById !== auth.user.id)
+        if (
+          params.get("mine") === "true" &&
+          !(kind === "properties"
+            ? isResponsible(row, auth)
+            : row.createdById === auth.user.id)
+        )
           return false;
         if (
           params.get("status") &&
@@ -128,7 +133,9 @@ async function handle(req, res, auth, db, pathname) {
       items: items.slice((page - 1) * limit, page * limit).map((row) => ({
         ...row,
         isOwn: true,
-        canEdit: !["coordinator", "department_user"].includes(auth.membership.role),
+        canEdit: canEditRecord(row, auth),
+        assignedToUserName:
+          db.users.find((u) => u.id === responsibleUserId(row))?.fullName || null,
         createdByName:
           db.users.find((u) => u.id === row.createdById)?.fullName || null,
       })),

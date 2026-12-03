@@ -4,6 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { withDBLock } = require("./db");
 const { fail, jsonResponse } = require("./security");
+const { canViewOfficeRecord } = require("./record-access");
 const directory =
   process.env.CRM_UPLOAD_DIR || path.join(__dirname, "../data/uploads");
 async function handle(req, res, auth, db, pathname) {
@@ -86,8 +87,7 @@ async function handle(req, res, auth, db, pathname) {
       media.userId === auth.user.id ||
       (db.properties || []).some(
         (p) =>
-          p.companyId === auth.companyId &&
-          (auth.membership.role === "department_user" ? p.createdById : p.assignedToUserId || p.createdById) === auth.user.id &&
+          canViewOfficeRecord("properties", p, auth) &&
           [
             ...(p.images || []),
             ...(p.videos || []),

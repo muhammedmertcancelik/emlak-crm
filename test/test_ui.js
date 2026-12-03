@@ -93,6 +93,9 @@ function pass(name) {
     return response;
   };
   await import(pathToFileURL(path.join(__dirname, "../public/js/app.js")));
+  const { api } = await import(
+    pathToFileURL(path.join(__dirname, "../public/js/core.js"))
+  );
   await until(() => document.getElementById("auth-form"), "login screen");
   input("email", "ui@example.test");
   input("password", "UI-test-parola-2026!");
@@ -250,12 +253,26 @@ function pass(name) {
   input("city", "İstanbul");
   input("district", "Kadıköy");
   input("netArea", "120");
+  const nativeFormData = global.FormData;
+  const photoBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1cAAAAASUVORK5CYII=", "base64");
+  // JSDOM has no file picker: supply selected files at the FormData boundary.
+  function selectPhotos(count) {
+    const files = Array.from({ length: count }, (_, i) => new File([photoBytes], "photo-" + i + ".png", { type: "image/png" }));
+    global.FormData = class extends nativeFormData {
+      getAll(name) { return name === "upload-images" ? files : super.getAll(name); }
+    };
+  }
+  selectPhotos(16);
   submit("record-form");
   await until(
     () =>
       state.properties.length === 1 && !document.getElementById("dialog").open,
     "property saved",
   );
+  global.FormData = nativeFormData;
+  const createdPhotos = (await api("/properties/" + state.properties[0].id)).images;
+  assert.equal(createdPhotos.length, 16);
+  assert.equal(new Set(createdPhotos).size, 16);
   assert.equal(document.querySelector('img[src="x"]'), null);
   pass("Portföy formu ve zararlı metnin güvenli gösterimi");
   await until(
@@ -267,6 +284,9 @@ function pass(name) {
   click("edit-property", state.properties[0].id);
   await until(() => document.getElementById("field-price"), "edit property");
   input("price", "7600000");
+  assert.equal(document.querySelectorAll('[name="keep-images"]:checked').length, 16);
+  document.querySelector('[name="keep-images"]').checked = false;
+  selectPhotos(2);
   submit("record-form");
   await until(
     () =>
@@ -274,6 +294,12 @@ function pass(name) {
       !document.getElementById("dialog").open,
     "property edit",
   );
+  global.FormData = nativeFormData;
+  const editedPhotos = (await api("/properties/" + state.properties[0].id)).images;
+  assert.equal(editedPhotos.length, 17);
+  assert.ok(!editedPhotos.includes(createdPhotos[0]));
+  assert.ok(createdPhotos.slice(1).every(url => editedPhotos.includes(url)));
+  pass("15'ten fazla fotoğraf yükleme; düzenlemede fotoğraf ekleme, çıkarma ve koruma");
   pass("Portföy detayı, düzenleme ve fiyat geçmişi");
   location.hash = "tasks";
   await until(
@@ -438,6 +464,22 @@ function pass(name) {
   );
   click("new-staff");
   await until(() => document.querySelector('[name="username"]'), "staff form");
+  assert.equal(document.activeElement?.name, "fullName",
+    "Danışman formu açılınca klavye odağı ad soyad alanında olmalı");
+  for (const character of "Kadir ") {
+    const focused = document.activeElement;
+    focused.dispatchEvent(new dom.window.KeyboardEvent("keydown", {
+      key: character, bubbles: true, cancelable: true,
+    }));
+    focused.value += character;
+    focused.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    focused.dispatchEvent(new dom.window.KeyboardEvent("keyup", {
+      key: character, bubbles: true,
+    }));
+    assert.ok(document.getElementById("dialog").open,
+      "Ad yazarken danışman formu açık kalmalı");
+  }
+  assert.equal(document.querySelector('[name="fullName"]').value, "Kadir ");
   input("fullName", "Test Danışman");
   input("username", "ui_danisman");
   input("password", "UI-danisman-2026!");
@@ -515,9 +557,6 @@ function pass(name) {
   for (const action of ["delete-department", "delete-property", "delete-customer"])
     assert.ok(document.querySelector(`[data-action="${action}"]`));
   pass("Departmanlar ve ekip ekranında portföy ve müşteri ataması");
-  const { api } = await import(
-    pathToFileURL(path.join(__dirname, "../public/js/core.js"))
-  );
   for (const [role, fullName] of [
     ["agent", "Diğer Danışman"],
     ["secretary", "Test Sekreter"],
@@ -756,8 +795,11 @@ function pass(name) {
   input("text", "Takip bilgisi alındı, teşekkürler.");
   submit("record-form");
   await until(() => !document.getElementById("dialog").open, "reply saved");
+  const removeReceivedMessage = () => document.querySelector('[data-action="remove-message"][data-id="' + receivedMessage.id + '"]');
+  await until(() => removeReceivedMessage(), "inbox refreshed after reply");
   global.confirm = () => false;
   click("remove-message", receivedMessage.id);
+  await until(() => removeReceivedMessage() && !removeReceivedMessage().disabled, "cancelled delete action finished");
   assert.ok(state.messages.some(m => m.id === receivedMessage.id));
   global.confirm = () => true;
   click("remove-message", receivedMessage.id);

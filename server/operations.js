@@ -4,10 +4,9 @@ const { withDBLock } = require("./db");
 const { hashPassword } = require("./auth");
 const { normalizeLeadSource } = require("./customer-source");
 const accounting = require("./accounting");
+const { isResponsible: owns, canViewOfficeRecord } = require("./record-access");
 const { parseBody, jsonResponse, fail, validateFields } = require("./security");
 const broker = (auth) => ["owner", "admin"].includes(auth.membership.role);
-const owns = (record, auth) =>
-  (record.assignedToUserId || record.createdById) === auth.user.id;
 function scope(db, auth) {
   if (broker(auth)) return;
   if (auth.membership.role === "department_user") {
@@ -25,7 +24,7 @@ function scope(db, auth) {
   }
   for (const key of ["properties", "customers"])
     db[key] = (db[key] || []).filter(
-      (x) => x.companyId === auth.companyId && owns(x, auth),
+      (x) => canViewOfficeRecord(key, x, auth),
     );
   db.followUps = (db.followUps || []).filter(
     (x) =>
@@ -79,7 +78,9 @@ async function handle(req, res, auth, db, pathname) {
     return true;
   }
   if (!broker(auth) && req.method !== "GET") {
-    const match = pathname.match(/^\/api\/(properties|customers)\/([^/]+)$/);
+    const match = pathname.match(
+      /^\/api\/(properties|customers)\/([^/]+)(?:\/[^/]+)?$/,
+    );
     const record =
       match &&
       (db[match[1]] || []).find(

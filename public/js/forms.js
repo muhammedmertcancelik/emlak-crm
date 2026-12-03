@@ -487,6 +487,12 @@ export function formDialog(
     description,
   );
   activeForm = { save, specs };
+  // Start typing in the form instead of activating the dialog's close button.
+  dialog().querySelector(
+    '#record-form input:not([type="hidden"]):not([disabled]):not([readonly]), ' +
+      '#record-form textarea:not([disabled]):not([readonly]), ' +
+      '#record-form select:not([disabled])',
+  )?.focus();
 }
 export async function openForm(kind, id = "", seed = {}) {
   showDialog("Form yükleniyor", "<p>Seçenekler hazırlanıyor.</p>");
@@ -551,7 +557,7 @@ export async function openForm(kind, id = "", seed = {}) {
   }
   if (kind === "property")
     html +=
-      '<details class="form-section" open><summary>Fotoğraf, video ve dosyalar</summary><p>En fazla 15 fotoğraf. Her dosya en fazla 50 MB.</p>' +
+      '<details class="form-section" open><summary>Fotoğraf, video ve dosyalar</summary><p>Fotoğraf sayısı sınırsız. Her dosya en fazla 50 MB.</p>' +
       [
         ["images", "Fotoğraflar", "image/jpeg,image/png,image/webp"],
         ["videos", "Videolar", "video/mp4"],
@@ -761,12 +767,6 @@ export async function openForm(kind, id = "", seed = {}) {
     html,
     async (formData, values) => {
       if (kind === "property") {
-        if (
-          values.getAll("keep-images").length +
-            values.getAll("upload-images").filter((f) => f.size).length >
-          15
-        )
-          throw new Error("En fazla 15 fotoğraf seçin.");
         for (const [key, mediaKind] of [
           ["images", "image"],
           ["videos", "video"],
@@ -930,7 +930,7 @@ export async function propertyDetail(id) {
         ["Ekleyen danışman", p.createdByName || p.ownerCompanyName],
         [
           "Sorumlu danışman",
-          state.members.find(
+          p.assignedToUserName || state.members.find(
             (m) => m.userId === (p.assignedToUserId || p.createdById),
           )?.fullName,
         ],

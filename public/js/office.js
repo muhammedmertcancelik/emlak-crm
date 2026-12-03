@@ -36,7 +36,8 @@ export function staffForm() {
   if (!manager()) return;
   formDialog(
     "Danışman oluştur",
-    (field("fullName", "Ad soyad") +
+    // Avoid Brave's address suggestions-on-typing crash for saved profile names.
+    (field("fullName", "Ad soyad", "", "text", false, 'autocomplete="off"') +
       field("username", "Kullanıcı adı", "", "text", false, 'autocomplete="off" placeholder="Yeni kullanıcı adı; boş bırakırsanız otomatik oluşturulur"') +
       field("password", "İlk parola", "", "password", false, 'autocomplete="new-password"') +
       select("role", "Panel", [

@@ -157,6 +157,11 @@ const actions = {
     state.filters.page = Number(page);
     return render();
   },
+  "property-scope": (scope) => {
+    state.filters.mine = scope === "mine";
+    state.filters.page = 1;
+    return render();
+  },
   "read-task": (id) =>
     mutate(
       "/followups/" + encodeURIComponent(id) + "/read",

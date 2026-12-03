@@ -43,6 +43,7 @@ const {
   taskSchema,
 } = require("./security");
 const operations = require("./operations");
+const { responsibleUserId, canEditRecord } = require("./record-access");
 const { customerLeadSource } = require("./customer-source");
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -1885,16 +1886,15 @@ async function handleRequest(req, res) {
             ...publicProperty(p, currentCompanyId),
             isOwnListing: isOwn,
             createdByName: creatorUser ? creatorUser.fullName : null,
+            assignedToUserName:
+              db.users.find((u) => u.id === responsibleUserId(p))?.fullName || null,
             departmentId: dept ? dept.id : null,
             departmentName: dept ? dept.name : null,
             departmentIcon: dept ? dept.icon : null,
             departmentColor: dept ? dept.color : null,
             isCreatedByMe:
               (p.assignedToUserId || p.createdById) === currentUserId,
-            canEditOrDelete:
-              isOwn &&
-              (isOwnerOrAdmin ||
-                (p.assignedToUserId || p.createdById) === currentUserId),
+            canEditOrDelete: canEditRecord(p, auth),
             ownerCompanyName: ownerComp ? ownerComp.name : null,
             ownerCompanyPhone: ownerComp ? ownerComp.phone : null,
           };
@@ -2056,16 +2056,14 @@ async function handleRequest(req, res) {
         );
         return jsonResponse(res, 200, {
           ...publicProperty(targetProperty, currentCompanyId),
+          assignedToUserName:
+            db.users.find((u) => u.id === responsibleUserId(targetProperty))?.fullName || null,
           isOwnListing: isOwn,
           createdByName: creatorUser ? creatorUser.fullName : null,
           isCreatedByMe:
             (targetProperty.assignedToUserId || targetProperty.createdById) ===
             currentUserId,
-          canEditOrDelete:
-            isOwn &&
-            (isOwnerOrAdmin ||
-              (targetProperty.assignedToUserId ||
-                targetProperty.createdById) === currentUserId),
+          canEditOrDelete: canEditRecord(targetProperty, auth),
           ownerCompanyName: ownerComp ? ownerComp.name : null,
           ownerCompanyPhone: ownerComp ? ownerComp.phone : null,
         });

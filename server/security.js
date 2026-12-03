@@ -122,16 +122,18 @@ const taskSchema = {
     "title type relatedPropertyId relatedCustomerId assignedToUserId dueDate notes",
   ),
 };
-function validateShape(value, depth = 0) {
+function validateShape(value, depth = 0, field = "") {
   if (depth > 8) fail("Veri yapısı çok derin.");
   if (typeof value === "string" && value.length > 20000)
     fail("Metin çok uzun.");
-  if (Array.isArray(value) && value.length > 10000) fail("Çok fazla kayıt.");
+  // Photo lists are bounded by the request byte limit, not a photo count.
+  if (Array.isArray(value) && value.length > 10000 && !(depth === 1 && field === "images"))
+    fail("Çok fazla kayıt.");
   if (value && typeof value === "object")
     for (const [key, child] of Object.entries(value)) {
       if (["__proto__", "constructor", "prototype"].includes(key))
         fail("Geçersiz alan.");
-      validateShape(child, depth + 1);
+      validateShape(child, depth + 1, key);
     }
 }
 function validateFields(body, schema, required = []) {
@@ -169,7 +171,7 @@ function validateFields(body, schema, required = []) {
     } else if (type === "array") {
       if (
         !Array.isArray(value) ||
-        value.length > 100 ||
+        (key !== "images" && value.length > 100) ||
         value.some((v) => typeof v !== "string")
       )
         fail(`${key}: geçerli bir liste girin.`);
@@ -200,7 +202,6 @@ function validateFields(body, schema, required = []) {
     )
   )
     fail("Fotoğraf için HTTPS veya yerel adres kullanın.");
-  if (body.images?.length > 15) fail("En fazla 15 fotoğraf eklenebilir.");
   if (body.color && !/^#[a-f0-9]{6}$/i.test(body.color)) fail("Geçersiz renk.");
   if (body.title !== undefined && !body.title.trim())
     fail("Başlık boş olamaz.");

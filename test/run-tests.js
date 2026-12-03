@@ -13,6 +13,7 @@ try {
     "test_office.js",
     "test_accounting.js",
     "test_broker.js",
+    "test_property_visibility.js",
     "test_product.js",
     "test_frontend.js",
     "test_ui.js",

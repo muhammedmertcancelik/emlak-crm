@@ -17,7 +17,7 @@ Mevcut kullanıcılar kayıtlı e-posta ve gerçek parolalarıyla giriş yapar. 
 ## Kullanım
 
 1. **Genel bakış:** portföy, müşteri, günlük görevler ve satış aşamalarını görün.
-2. **Portföy:** kayıt ekleyin; temel bilgileri doldurup isteğe bağlı özellikleri açılır bölümlerden ekleyin. Detaydan düzenleyin, favoriye alın, arşivleyin veya eşleştirme başlatın.
+2. **Portföy:** **Tüm ofis portföyleri** aynı şirketteki portföyleri, **Portföylerim** ise sorumlusu olduğunuz portföyleri gösterir. Yönetici tarafından size atanan kayıtlar da Portföylerim'e dahildir. Danışmanlar diğer danışmanların portföylerini ve bağlı dosyalarını inceleyebilir; düzenleme, silme, favori ve arşiv işlemleri sorumlu danışman ile yöneticilere aittir.
 3. **Müşteriler:** iletişim, bütçe ve tercihleri kaydedin. Görüşme ilerledikçe aşamayı değiştirin. Veri işleme ve iletişim izinleri varsayılan olarak işaretlenmez.
 4. **Ajanda:** tarih, sorumlu, müşteri ve portföy bağlantılarıyla görev oluşturun. Tamamlanan işleri kutucuğundan işaretleyin. Tarihler İstanbul saatine göredir.
 5. **Eşleştirme:** müşteri veya portföy seçerek puanları ve gerekçelerini inceleyin. Dövizli portföyler TL bütçeyle kur dönüşümü yapılmadan puanlanmaz.
@@ -31,8 +31,9 @@ Ekranın üstünden tüm kayıtlarda arayabilirsiniz. `/` kısayolu arama alanı
 
 | İşlem                               | Şirket sahibi | Yönetici | Danışman                       |
 | ----------------------------------- | ------------- | -------- | ------------------------------ |
-| Şirket kayıtlarını görüntüleme      | Evet          | Evet     | Evet                           |
-| Portföy ve müşteri düzenleme        | Tümü          | Tümü     | Kendi ekledikleri              |
+| Ofis portföylerini görüntüleme      | Tümü          | Tümü     | Tümü                           |
+| Müşterileri görüntüleme             | Tümü          | Tümü     | Sorumlusu oldukları             |
+| Portföy ve müşteri düzenleme        | Tümü          | Tümü     | Sorumlusu oldukları             |
 | Görev tamamlama / silme             | Tümü          | Tümü     | Kendisine atanan               |
 | Şirket, departman ve davet yönetimi | Evet          | Evet     | Hayır                          |
 | Ortak ağa paylaşım                  | Evet          | Evet     | Yetki verilmişse API üzerinden |
@@ -45,6 +46,7 @@ Ekranın üstünden tüm kayıtlarda arayabilirsiniz. `/` kısayolu arama alanı
 - `server/auth.js`: scrypt parola doğrulama, imzalı oturumlar, çıkış ve parola değişiminde iptal.
 - `server/security.js`: JSON doğrulama, istek sınırı, güvenlik başlıkları, kaynak kontrolü ve paylaşımda veri azaltma.
 - `server/db.js`: atomik dosya yazımı, yazma kuyruğu ve şirket izolasyonu.
+- `server/record-access.js`: ofis içi kayıt görüntüleme, sorumluluk ve düzenleme kuralları; liste, detay ve bağlı dosya erişimi tarafından kullanılır. Departman paneli yalnızca kendi oluşturduğu kayıtları görmeye devam eder.
 - `public/js/core.js`: ortak durum, güvenli gösterim yardımcıları ve API istemcisi.
 - `public/js/views.js`: sayfa görünümleri.
 - `public/js/forms.js`: kayıt ve detay pencereleri.
@@ -93,7 +95,7 @@ Muhasebe, tahsil edilen net komisyonu esas alır. İşlemi bitiren danışmana %
 
 Metindeki oranlar danışman kaynaklı işlemde %100, tek şirket kaynağında %95, iki şirket kaynağında %90 eder. Belirtilmeyen %5/%10 otomatik olarak kimseye aktarılmaz; dağıtılmamış olarak gösterilir ve dağıtım taslak kalır. %100 ve gerekli kaynak bilgileri tamamlanınca broker dağıtımı kesinleştirebilir. Kesinleşmiş dağıtımlar kaynak, oran, hak sahibi ve tutarları sabit bir kayıt olarak saklar; sonradan müşteri değişikliği eski hak edişi değiştirmez. Bir isteğin tekrarı mükerrer hak ediş oluşturmaz. Kuruş farkları en büyük kesir yöntemine göre dağıtılır; toplam hak ediş ve dağıtılmamış tutar net tahsilata eşittir. Hak ediş, ödeme yapıldığı anlamına gelmez. Eski işlemlerde net tahsilat bilinmiyorsa brüt gelir tahsilat kabul edilmez. Yeni kayıtların tahsilatı ve kesinleşen şirket payı muhasebede ayrı izlenir.
 
-Fotoğraflar JPEG, PNG veya WebP, videolar MP4 ve ek belgeler PDF olabilir. Portföy başına 15 fotoğraf, dosya başına 50 MB sınırı uygulanır. Dosyalar data/uploads altında saklanır ve oturum/yetki kontrolüyle sunulur. Dosya yedeği alınırken bu klasör de dahil edilmelidir.
+Fotoğraflar JPEG, PNG veya WebP, videolar MP4 ve ek belgeler PDF olabilir. Portföy başına fotoğraf adedi sınırı yoktur; dosya başına 50 MB ve kayıt isteği için 2 MB JSON boyutu sınırı uygulanır. Dosyalar data/uploads altında saklanır ve oturum/yetki kontrolüyle sunulur. Dosya yedeği alınırken bu klasör de dahil edilmelidir.
 
 İl, ilçe ve mahalle seçenekleri TürkiyeAPI 2025 veri setinin yerel kopyasından gelir. Kaynak https://api.turkiyeapi.dev/v2/datasets/ ve https://github.com/ubeydeozdmr/turkiye-api. Bu kopya 22 Kasım 2026 tarihinde alınmıştır. Sahibinden ile canlı filtre veya ilan bağlantısı kurulmamıştır.
 
