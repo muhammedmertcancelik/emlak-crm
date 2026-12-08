@@ -333,7 +333,7 @@ async function until(fn, message) {
       await request(
         "/properties/" + shared.id,
         colleague.token,
-        { images: [upload.url] },
+        { images: [upload.url, upload.url] },
         "PUT",
       )
     ).status,
@@ -344,6 +344,36 @@ async function until(fn, message) {
   assert.deepEqual(Buffer.from(await accessibleMedia.arrayBuffer()), png);
   assert.equal((await media(outsider.token)).status, 404);
   assert.equal((await media(department.token)).status, 403);
+  const archiveUrl = base + "/api/media/photos.zip?propertyId=" + encodeURIComponent(shared.id);
+  const archiveResponse = await nativeFetch(archiveUrl, { headers: { Authorization: "Bearer " + agent.token } });
+  assert.equal(archiveResponse.status, 200);
+  assert.equal(archiveResponse.headers.get("content-type"), "application/zip");
+  assert.match(archiveResponse.headers.get("content-disposition"), /attachment/);
+  const archive = Buffer.from(await archiveResponse.arrayBuffer());
+  assert.equal(archive.length, Number(archiveResponse.headers.get("content-length")));
+  const endOffset = archive.length - 22;
+  assert.equal(archive.readUInt32LE(endOffset), 0x06054b50);
+  assert.equal(archive.readUInt16LE(endOffset + 10), 2);
+  let centralOffset = archive.readUInt32LE(endOffset + 16);
+  for (const name of ["fotograf-001.png", "fotograf-002.png"]) {
+    assert.equal(archive.readUInt32LE(centralOffset), 0x02014b50);
+    assert.equal(archive.readUInt32LE(centralOffset + 16), 3091516271); // Independently verified CRC32 of the PNG fixture.
+    assert.equal(archive.readUInt32LE(centralOffset + 24), png.length);
+    const nameLength = archive.readUInt16LE(centralOffset + 28);
+    assert.equal(archive.toString("utf8", centralOffset + 46, centralOffset + 46 + nameLength), name);
+    const localOffset = archive.readUInt32LE(centralOffset + 42);
+    assert.equal(archive.readUInt32LE(localOffset), 0x04034b50);
+    const contentOffset = localOffset + 30 + archive.readUInt16LE(localOffset + 26) + archive.readUInt16LE(localOffset + 28);
+    assert.deepEqual(archive.subarray(contentOffset, contentOffset + png.length), png);
+    assert.equal(archive.readUInt32LE(contentOffset + png.length), 0x08074b50);
+    centralOffset += 46 + nameLength;
+  }
+  assert.equal(centralOffset, endOffset);
+  for (const token of [outsider.token, department.token]) {
+    assert.equal((await nativeFetch(archiveUrl, { headers: { Authorization: "Bearer " + token } })).status, 404);
+  }
+  assert.equal((await nativeFetch(archiveUrl)).status, 401);
+  assert.equal((await nativeFetch(base + "/api/media/photos.zip?propertyId=" + assigned.id, { headers: { Authorization: "Bearer " + agent.token } })).status, 404);
   console.log(
     "PASS: Office visibility, responsibility filters, reassignment, pagination, media and tenant/mutation restrictions.",
   );
@@ -431,6 +461,21 @@ async function until(fn, message) {
     null,
   );
   assert.match(document.getElementById("dialog").textContent, /other-advisor/);
+  button("property-gallery", shared.id).click();
+  await until(() => document.querySelectorAll('.photo-tile').length === 2, "colleague photo collage");
+  assert.equal(document.querySelector('#dialog [target="_blank"]'), null);
+  button("view-photo", "0").click();
+  await until(() => document.querySelector('.photo-viewer img'), "same-tab colleague photo");
+  assert.equal(document.querySelector('.photo-viewer img').getAttribute('src'), upload.url);
+  const { downloadPropertyPhoto } = await import(pathToFileURL(path.join(__dirname, "../public/js/forms.js")));
+  const originalCreate = URL.createObjectURL, originalClick = dom.window.HTMLAnchorElement.prototype.click;
+  let downloadedBlob, downloadedName;
+  URL.createObjectURL = blob => { downloadedBlob = blob; return "blob:photo-test"; };
+  dom.window.HTMLAnchorElement.prototype.click = function () { downloadedName = this.download; };
+  try { await downloadPropertyPhoto(0); }
+  finally { URL.createObjectURL = originalCreate; dom.window.HTMLAnchorElement.prototype.click = originalClick; }
+  assert.equal(downloadedName, "fotograf-1.png");
+  assert.deepEqual(Buffer.from(await downloadedBlob.arrayBuffer()), png);
   console.log(
     "PASS UI: Office/my tabs, assigned advisor name, search/page behavior and read-only colleague detail.",
   );

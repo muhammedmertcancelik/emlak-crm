@@ -1,0 +1,81 @@
+name: CRM - Canliya Yayinla
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payidarcrm-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: payidar_test_source
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Bagimliliklar ve guvenlik kontrolu
+        run: |
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=high
+      - name: Uygulama ve yayin testleri
+        run: |
+          npm test
+          python3 -m unittest discover -s test -p 'test_deploy.py' -v
+      - name: PostgreSQL ve geri yukleme testi
+        env:
+          CRM_TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/payidar_test_source
+          CRM_TEST_RESTORE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/payidar_test_restore
+        run: |
+          node -e 'const { Client } = require("pg"); (async () => { const c = new Client({ connectionString: process.env.CRM_TEST_DATABASE_URL }); await c.connect(); try { await c.query("CREATE DATABASE payidar_test_restore"); } finally { await c.end(); } })().catch(e => { console.error(e.message); process.exitCode = 1; });'
+          npm run test:postgres
+      - name: Yalnizca kodu paketle
+        run: npm run release
+      - name: Yedek al, yayinla ve saglik kontrolu yap
+        env:
+          DEPLOY_HOST: ${{ secrets.PAYIDAR_DEPLOY_HOST }}
+          SSH_PRIVATE_KEY: ${{ secrets.PAYIDAR_DEPLOY_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PAYIDAR_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[0-9.]+$ ]] || { echo 'PAYIDAR_DEPLOY_HOST eksik veya gecersiz.'; exit 1; }
+          test -n "$SSH_PRIVATE_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          ssh_dir="$RUNNER_TEMP/payidar-ssh"
+          install -d -m 700 "$ssh_dir"
+          trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"' EXIT
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            "root@$DEPLOY_HOST" "deploy $GITHUB_SHA" < scratch/payidarcrm-release.tar.gz
+      - name: Disaridan HTTPS kontrolu
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 3 --max-time 20 https://payidaremlak.tech/api/health
+          curl --fail --silent --show-error --max-time 20 -o /dev/null https://payidaremlak.tech/
+          printf 'Yayinlanan commit: `%s`\n\nAdres: https://payidaremlak.tech\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

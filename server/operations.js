@@ -11,7 +11,8 @@ function scope(db, auth) {
   if (broker(auth)) return;
   if (auth.membership.role === "department_user") {
     for (const key of ["properties", "customers"])
-      db[key] = (db[key] || []).filter(row => row.companyId === auth.companyId && row.createdById === auth.user.id);
+      db[key] = (db[key] || []).filter(row => row.companyId === auth.companyId && (row.createdById === auth.user.id ||
+        (key === "customers" && (db.departments || []).some(d => d.id === auth.membership.departmentId && d.companyId === auth.companyId && require("./db").isCoordinationName(d.name)))));
     db.followUps = (db.followUps || []).filter(row => row.companyId === auth.companyId && row.assignedToUserId === auth.user.id);
     db.departments = (db.departments || []).filter(row => row.companyId === auth.companyId && row.id === auth.membership.departmentId);
     return;
@@ -24,7 +25,7 @@ function scope(db, auth) {
   }
   for (const key of ["properties", "customers"])
     db[key] = (db[key] || []).filter(
-      (x) => canViewOfficeRecord(key, x, auth),
+      (x) => canViewOfficeRecord(key, x, auth, db),
     );
   db.followUps = (db.followUps || []).filter(
     (x) =>
@@ -50,13 +51,12 @@ function requireBroker(auth) {
   if (!broker(auth)) fail("Bu işlem broker yetkisi gerektirir.", 403);
 }
 async function handle(req, res, auth, db, pathname) {
+  if (await require("./janitors").handle(req, res, auth, db, pathname)) return true;
   if (await require("./coordination").handle(req, res, auth, db, pathname)) return true;
   require("./coordination").restrict(req, auth, pathname);
   if (await require("./broker").handle(req, res, auth, db, pathname))
     return true;
   if (await accounting.handle(req, res, auth, db, pathname)) return true;
-  if (await require("./network").handle(req, res, auth, db, pathname))
-    return true;
   if (await require("./media").handle(req, res, auth, db, pathname))
     return true;
   if (pathname === "/api/locations" && req.method === "GET") {
@@ -158,16 +158,16 @@ async function handle(req, res, auth, db, pathname) {
         fail("Tercih edilen mahalleler seçilen ilçelere ait olmalı.");
     }
     const assignedId =
-      merged.assignedToUserId || existing?.createdById || auth.user.id;
+      merged.assignedToUserId;
     const member = members(db, auth.companyId).find(
       (m) => m.userId === assignedId,
     );
-    if (!member) fail("Sorumlu çalışan bu ofise ait olmalı.");
+    if (assignedId && !member) fail("Sorumlu çalışan bu ofise ait olmalı.");
     const dept = (db.departments || []).find(
-      (d) => d.id === member.departmentId && d.companyId === auth.companyId,
+      (d) => d.id === member?.departmentId && d.companyId === auth.companyId,
     );
     const criteria = dept?.customCriteria || {};
-    if (member.role === "agent" && dept) {
+    if (member?.role === "agent" && dept) {
       const selections =
         collection === "properties"
           ? {
@@ -263,7 +263,7 @@ async function handle(req, res, auth, db, pathname) {
     body.role ||= "agent";
     if (!["agent", "secretary", "coordinator", "department_user"].includes(body.role)) fail("Geçersiz rol.");
     const passwordHash = hashPassword(body.password);
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const existingUser = data.users.find(u => [u.username, u.email].some(v => v?.toLowerCase() === body.username.toLowerCase()));
       const existingMemberships = existingUser ? data.companyMemberships.filter(m => m.userId === existingUser.id) : [];
       const restorable = existingMemberships.find(m => m.companyId === companyId && m.status === "inactive" && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
@@ -286,7 +286,7 @@ async function handle(req, res, auth, db, pathname) {
         restorable.role = body.role;
         restorable.departmentId = dept.id;
         require("./broker").audit(data, auth, "staff_reactivated", existingUser.id, existingUser.fullName);
-        save(data);
+        await save(data);
         return;
       }
       const id = crypto.randomUUID();
@@ -311,7 +311,7 @@ async function handle(req, res, auth, db, pathname) {
       dept.assignedUserIds = [
         ...new Set([...(dept.assignedUserIds || []), id]),
       ];
-      save(data);
+      await save(data);
     });
     return send({ success: true, username: body.username, initialPassword: body.password }, 201);
   }
@@ -321,7 +321,7 @@ async function handle(req, res, auth, db, pathname) {
     const body = await parseBody(req);
     validateFields(body, { password: "string" }, ["password"]);
     const passwordHash = hashPassword(body.password);
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const member = members(data, companyId).find(m => m.id === passwordMatch[1] && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
       if (!member) fail("Danışman bulunamadı.", 404);
       if (data.companyMemberships.some(m => m.userId === member.userId && m.companyId !== companyId && m.status === "active"))
@@ -332,7 +332,7 @@ async function handle(req, res, auth, db, pathname) {
       user.authVersion = (user.authVersion || 0) + 1;
       user.mustChangePassword = false;
       require("./broker").audit(data, auth, "staff_password_reset", member.userId, user.fullName);
-      save(data);
+      await save(data);
     });
     return send({ success: true });
   }
@@ -347,7 +347,7 @@ async function handle(req, res, auth, db, pathname) {
     const email = (body.email || "").trim().toLowerCase();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("Geçerli bir e-posta girin.");
     const passwordHash = body.password ? hashPassword(body.password) : null;
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const member = members(data, companyId).find(m => m.id === staffMatch[1] && ["agent", "secretary", "coordinator", "department_user"].includes(m.role));
       if (!member) fail("Çalışan bulunamadı.", 404);
       if (data.companyMemberships.some(m => m.userId === member.userId && m.companyId !== companyId && m.status === "active"))
@@ -367,13 +367,13 @@ async function handle(req, res, auth, db, pathname) {
         user.mustChangePassword = false;
       }
       require("./broker").audit(data, auth, "staff_updated", user.id, fullName);
-      save(data);
+      await save(data);
     });
     return send({ success: true });
   }
   if (staffMatch && req.method === "DELETE") {
     requireBroker(auth);
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const activeMembers = members(data, companyId);
       if (
         !activeMembers.some(
@@ -400,7 +400,7 @@ async function handle(req, res, auth, db, pathname) {
             record.assignedToUserId = auth.user.id;
         }
       }
-      save(data);
+      await save(data);
     });
     return send({ success: true });
   }
@@ -456,7 +456,7 @@ async function handle(req, res, auth, db, pathname) {
     if (deductions > gross || distributable > gross - deductions)
       fail("Kesinti ve dağıtılacak tutar net kazancı aşamaz.");
     let sale;
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       data.sales ||= [];
       sale = data.sales.find(
         (s) => s.companyId === companyId && s.requestId === body.requestId,
@@ -473,21 +473,18 @@ async function handle(req, res, auth, db, pathname) {
       );
       if (!prop || !customer || !member)
         fail("Satış kayıtları aynı ofise ait olmalı.");
-      const hasSources =
-        body.customerSourceId !== undefined ||
-        body.propertySourceId !== undefined;
+      const hasSources = paymentEntry;
       if (hasSources) {
-        const advisorIds = members(data, companyId)
-          .filter((m) => m.role === "agent")
-          .map((m) => m.userId);
-        if (
-          !paymentEntry ||
-          member.role !== "agent" ||
-          ![body.customerSourceId, body.propertySourceId].every(
-            (id) => id === "emlak" || advisorIds.includes(id),
-          )
-        )
-          fail("Satışı bitiren danışmanı ve her iki kaynağı bu ofisten seçin.");
+        const resolve = value => {
+          if (value === "emlak") return "emlak";
+          const candidates = members(data, companyId).filter(m => m.role === "agent" &&
+            (m.userId === value || data.users.find(u => u.id === m.userId)?.fullName === value));
+          if (candidates.length !== 1) fail("Satıştan önce müşteri ve portföy kayıtlarında hak sahibini seçin.");
+          return candidates[0].userId;
+        };
+        body.customerSourceId = resolve(customer.leadSource);
+        body.propertySourceId = resolve(prop.portfolioSource);
+        if (member.role !== "agent") fail("Satışı bitiren danışmanı seçin.");
       }
       if (
         ["satildi", "kiralandi"].includes(prop.status) ||
@@ -596,7 +593,7 @@ async function handle(req, res, auth, db, pathname) {
       prop.updatedAt = sale.createdAt;
       customer.pipelineStatus = customer.status = "kapandi_basarili";
       customer.updatedAt = sale.createdAt;
-      save(data);
+      await save(data);
     });
     return send(sale, 201);
   }

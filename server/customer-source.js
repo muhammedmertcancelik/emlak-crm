@@ -14,8 +14,7 @@ function normalizeLeadSource(value) {
 }
 function customerLeadSource(db, companyId, value, existingValue) {
   const source = normalizeLeadSource(value);
-  if (source === "emlak" || (existingValue && source === existingValue))
-    return source;
+  if (source === "emlak") return source;
   const advisorIds = new Set(
     (db.companyMemberships || [])
       .filter(
@@ -26,10 +25,12 @@ function customerLeadSource(db, companyId, value, existingValue) {
       )
       .map((m) => m.userId),
   );
-  if (
-    !(db.users || []).some((u) => advisorIds.has(u.id) && u.fullName === source)
-  )
-    fail("Talep kaynağı olarak Emlak veya ofisinizdeki bir danışmanı seçin.");
-  return source;
+  const matches = (db.users || []).filter(
+    (u) => advisorIds.has(u.id) && (u.id === source || u.fullName === source),
+  );
+  if (!matches.length && source === existingValue) return source;
+  if (matches.length !== 1)
+    fail("Hak sahibi olarak Ofis veya ofisinizdeki bir danışmanı seçin.");
+  return matches[0].id;
 }
 module.exports = { normalizeLeadSource, customerLeadSource };

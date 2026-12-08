@@ -3,7 +3,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "payidar-tests-"));
-const original = fs.readFileSync(path.join(__dirname, "../data/database.json"));
+const realDataFile = path.join(__dirname, "../data/database.json");
+const original = fs.existsSync(realDataFile) ? fs.readFileSync(realDataFile) : null;
 let failed = false;
 try {
   for (const name of [
@@ -14,7 +15,9 @@ try {
     "test_accounting.js",
     "test_broker.js",
     "test_property_visibility.js",
+    "test_janitors.js",
     "test_product.js",
+    "test_requested_changes.js",
     "test_frontend.js",
     "test_ui.js",
   ]) {
@@ -26,6 +29,9 @@ try {
       stdio: "inherit",
       env: {
         ...process.env,
+        DATABASE_URL: "",
+        CRM_BACKUP_DIR: path.join(dir, "backups"),
+        CRM_TRUST_LOCAL_PROXY: "",
         CRM_DATA_FILE: path.join(dir, name + ".json"),
         CRM_UPLOAD_DIR: path.join(dir, "uploads"),
         NODE_ENV: "test",
@@ -33,14 +39,10 @@ try {
     });
     if (result.status !== 0) {
       failed = true;
-      break;
     }
   }
-  if (
-    !fs
-      .readFileSync(path.join(__dirname, "../data/database.json"))
-      .equals(original)
-  )
+  const after = fs.existsSync(realDataFile) ? fs.readFileSync(realDataFile) : null;
+  if (original ? !after?.equals(original) : after !== null)
     throw new Error("Gerçek veritabanı test sırasında değişti.");
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

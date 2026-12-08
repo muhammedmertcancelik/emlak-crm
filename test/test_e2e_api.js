@@ -161,9 +161,9 @@ async function runE2ETests() {
     recordTest(
       'E2E TEST 3: Şirket 1 Özel İlan ve Müşteri Oluşturma',
       'POST /api/properties ve POST /api/customers ile özel kayıtlar eklendi.',
-      'Kayıtlar varsayılan olarak shareStatus="private" olmalı',
+      'Kayıtlar yalnızca ofise ait olmalı, paylaşım alanı bulunmamalı',
       `İlan Paylaşım: ${prop1.shareStatus}, Müşteri Paylaşım: ${cust1.shareStatus}`,
-      createPropRes.status === 201 && prop1.shareStatus === 'private' && cust1.shareStatus === 'private'
+      createPropRes.status === 201 && prop1.shareStatus === undefined && cust1.shareStatus === undefined
     );
 
     // 4. Şirket 2 İzolasyon Testi (Şirket 1'in Özel Kayıtlarını Görememeli)
@@ -194,50 +194,11 @@ async function runE2ETests() {
       body: { action: 'share', legalBasisNote: 'KVKK Onaylı B2B Talep Paylaşımı' }
     });
 
-    recordTest(
-      'E2E TEST 5: B2B Ortak Havuzda Paylaşım Başlatma',
-      'POST /api/properties/:id/share ve POST /api/customers/:id/share çağrıldı.',
-      'Status: 200 ve shareStatus: shared_pool olmalı',
-      `İlan Paylaşım: ${sharePropRes.data.shareStatus}, Müşteri Paylaşım: ${shareCustRes.data.shareStatus}`,
-      sharePropRes.status === 200 && sharePropRes.data.shareStatus === 'shared_pool' && shareCustRes.data.shareStatus === 'shared_pool'
-    );
-
-    // 6. Şirket 2 Ortak Havuzu Sorgular (KVKK Maskeleme Denetimi)
-    const poolPropsRes = await apiRequest('/api/properties?scope=pool', { token: token2 });
-    const poolCustsRes = await apiRequest('/api/customers?scope=pool', { token: token2 });
-
-    const sharedPropInPool = poolPropsRes.data.find(p => p.id === prop1.id);
-    const sharedCustInPool = poolCustsRes.data.find(c => c.id === cust1.id);
-
-    const isCustPhoneHidden = sharedCustInPool && sharedCustInPool.phone === null;
-    const isCustEmailHidden = sharedCustInPool && sharedCustInPool.email === null;
-    const isCustNameMasked = sharedCustInPool && sharedCustInPool.name.includes('*');
-
-    recordTest(
-      'E2E TEST 6: B2B Havuz Görünürlüğü ve KVKK Maskeleme Güvencesi',
-      'Şirket 2 havuzdan paylaşılan mülk ve müşteriyi listeledi.',
-      'İlan görünmeli; Müşterinin telefonu null, e-postası null ve adı maskeli ("K**** G****") olmalı',
-      `İlan Havuzda: ${Boolean(sharedPropInPool)}, Tel: ${sharedCustInPool ? sharedCustInPool.phone : 'yok'}, Ad: ${sharedCustInPool ? sharedCustInPool.name : 'yok'}`,
-      Boolean(sharedPropInPool) && isCustPhoneHidden && isCustEmailHidden && isCustNameMasked
-    );
-
-    // 7. Şirket 1 Paylaşımı İptal Eder (Instant Revocation)
-    const revokePropRes = await apiRequest(`/api/properties/${prop1.id}/share`, {
-      method: 'POST',
-      token: token1,
-      body: { action: 'revoke' }
-    });
-
-    const poolPropsAfterRevoke = await apiRequest('/api/properties?scope=pool', { token: token2 });
-    const stillInPool = poolPropsAfterRevoke.data.some(p => p.id === prop1.id);
-
-    recordTest(
-      'E2E TEST 7: Paylaşımın Anında İptal Edilmesi (Instant Revocation)',
-      'Şirket 1 paylaşımı iptal etti, Şirket 2 havuzu tekrar sorguladı.',
-      'İlan havuzdan anında kaybolmalı (stillInPool=false)',
-      `İptal Status: ${revokePropRes.status}, Havuzda hala var mı: ${stillInPool}`,
-      revokePropRes.status === 200 && stillInPool === false
-    );
+    if (sharePropRes.status !== 404 || shareCustRes.status !== 404) throw new Error('Sharing endpoints still active');
+    for (const kind of ['properties', 'customers']) {
+      const response = await apiRequest('/api/' + kind + '?scope=pool', { token: token2 });
+      if (response.status !== 404) throw new Error('Pool endpoint still active');
+    }
 
     // 8. Şirket 1 Güvenli ve Yalıtılmış Yedekleme (Scoped Backup)
     const backupRes = await apiRequest('/api/backup', { token: token1 });

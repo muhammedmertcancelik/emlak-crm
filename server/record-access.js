@@ -7,10 +7,21 @@ const isResponsible = (record, auth) =>
 const isManager = (auth) => ["owner", "admin"].includes(auth.membership.role);
 
 // Office visibility is independent of responsibility. This does not grant
-// access to another company's records or change shared-pool permissions.
-function canViewOfficeRecord(kind, record, auth) {
+// access to another company's records.
+function canViewOfficeRecord(kind, record, auth, db) {
   if (record.companyId !== auth.companyId) return false;
   const role = auth.membership.role;
+  if (
+    role === "department_user" &&
+    kind === "customers" &&
+    (db?.departments || []).some(
+      (d) =>
+        d.id === auth.membership.departmentId &&
+        d.companyId === auth.companyId &&
+        require("./db").isCoordinationName(d.name),
+    )
+  )
+    return true;
   if (role === "department_user") return record.createdById === auth.user.id;
   if (isManager(auth) || ["secretary", "coordinator"].includes(role))
     return true;

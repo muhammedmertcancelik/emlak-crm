@@ -3,13 +3,20 @@ import { formDialog } from "./forms.js";
 export function messageForm(recipientId = "") {
   const requestId = crypto.randomUUID();
   formDialog("Mesaj gönder",
-    '<details class="form-field choice-picker"><summary>Alıcılar</summary><fieldset class="choice-options" aria-label="Mesaj alıcıları">' +
+    '<details class="form-field choice-picker"><summary>Alıcılar: <span id="selected-recipients"></span></summary><fieldset class="choice-options" aria-label="Mesaj alıcıları">' +
     state.members.filter(m => m.userId !== state.session.user.id).map(m =>
       '<label class="check-label"><input type="checkbox" name="recipientIds" value="' + esc(m.userId) + '"' +
       (m.userId === recipientId ? " checked" : "") + '>' + esc(m.fullName) + '</label>').join("") +
     '</fieldset></details><label class="form-field">Mesaj<textarea class="control" name="text" rows="5" required></textarea></label>',
     async (_, values) => api("/messages", { method: "POST", body: { requestId, recipientIds: values.getAll("recipientIds"), text: values.get("text") } }),
     [], "", "Gönder");
+  const form = document.getElementById("record-form");
+  const update = () => {
+    const ids = [...form.querySelectorAll('[name="recipientIds"]:checked')].map(input => input.value);
+    document.getElementById("selected-recipients").textContent = state.members.filter(m => ids.includes(m.userId)).map(m => m.fullName).join(", ") || "Alıcı seçin";
+  };
+  form.addEventListener("change", update);
+  update();
 }
 export async function messagesPanel() {
   const sent = state.filters.messageFolder === "sent";

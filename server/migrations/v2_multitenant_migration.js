@@ -169,8 +169,6 @@ function migrateData(rawSourceData, options = {}) {
     properties: Array.isArray(data.properties) ? data.properties : [],
     customers: Array.isArray(data.customers) ? data.customers : [],
     followUps: Array.isArray(data.followUps) ? data.followUps : [],
-    propertyShares: Array.isArray(data.propertyShares) ? data.propertyShares : [],
-    customerShares: Array.isArray(data.customerShares) ? data.customerShares : [],
     auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
     subscriptions: Array.isArray(data.subscriptions) ? data.subscriptions : []
   };
@@ -259,7 +257,6 @@ function migrateData(rawSourceData, options = {}) {
       ...p,
       companyId: defaultCompany.id,
       createdById: defaultUser.id,
-      shareStatus: p.shareStatus || 'private', // 'private' | 'shared_pool' | 'shared_specific'
       isArchived: Boolean(p.isArchived),
       createdAt: p.createdAt || now,
       updatedAt: p.updatedAt || now
@@ -277,7 +274,6 @@ function migrateData(rawSourceData, options = {}) {
       ...c,
       companyId: defaultCompany.id,
       createdById: defaultUser.id,
-      shareStatus: c.shareStatus || 'private', // 'private' | 'shared_pool' | 'shared_specific'
       createdAt: c.createdAt || now,
       updatedAt: c.updatedAt || now
     };

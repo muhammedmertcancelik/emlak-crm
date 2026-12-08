@@ -206,7 +206,7 @@ const server = require("../server/index");
   );
   const closed = await request("/sales", token, sale);
   assert.equal(closed.status, 201);
-  assert.equal(closed.data.customerLeadSource, "danisman2");
+  assert.equal(closed.data.customerLeadSource, (await request("/customers/" + customer.data.id, token)).data.leadSource);
   assert.equal(closed.data.advisorId, advisorId);
   assert.equal(closed.data.net, 9000000);
   assert.equal(closed.data.companyNet, 7000000);
@@ -223,7 +223,7 @@ const server = require("../server/index");
   assert.equal((await request("/finance", token)).data.sales.length, 1);
   assert.equal(
     (await request("/finance", token)).data.sales[0].customerLeadSource,
-    "danisman2",
+    closed.data.customerLeadSource,
   );
   assert.equal(
     (
@@ -254,6 +254,7 @@ const server = require("../server/index");
   for (const isCredit of [true, false]) {
     const paymentProperty = await request("/properties", token, {
       title: "Tahsilat testi",
+      portfolioSource: "emlak",
       price: 5000000,
       type: "daire",
       status: "satilik",
@@ -285,7 +286,7 @@ const server = require("../server/index");
     assert.equal(paymentResult.data.receivedAmount, 123456);
     assert.equal(paymentResult.data.receivableAmount, 78901);
     assert.equal(paymentResult.data.totalAmount, 202357);
-    assert.equal(paymentResult.data.companyNet, 123456);
+    assert.equal(paymentResult.data.companyNet, 0); // Company share is determined by the recorded distribution.
     assert.equal(paymentResult.data.isCredit, isCredit);
     assert.equal(
       (await request("/sales", token, paymentSale)).data.id,
@@ -359,37 +360,8 @@ const server = require("../server/index");
     ).status,
     400,
   );
-  const key = (await request("/network/keys", token, { label: "İkinci ofis" }))
-    .data.key;
-  assert.ok(key);
-  const exchange = await request("/federation/exchange", key, {
-    office: "Uzak ofis",
-    phone: "555",
-    properties: {
-      items: [
-        {
-          id: "remote-1",
-          title: "Uzak ilan",
-          price: 200,
-          contactName: "Sızmamalı",
-        },
-      ],
-    },
-  });
-  assert.equal(exchange.status, 200);
-  assert.ok(!JSON.stringify(exchange.data).includes("Sızmamalı"));
-  const settings = (await request("/network/settings", token)).data;
-  assert.ok(!JSON.stringify(settings).includes(key));
-  await request("/network/revoke", token, { id: settings.keys[0].id });
-  assert.equal(
-    (
-      await request("/federation/exchange", key, {
-        office: "Uzak",
-        properties: { items: [] },
-      })
-    ).status,
-    401,
-  );
+  for (const endpoint of ["/network/keys", "/network/settings", "/network/connect", "/network/sync", "/federation/exchange"])
+    assert.equal((await request(endpoint, token, endpoint.endsWith('settings') ? undefined : {})).status, 404);
   const departmentPath = "/departments/" + dept;
   assert.equal(
     (await request(departmentPath, agent, null, "DELETE")).status,

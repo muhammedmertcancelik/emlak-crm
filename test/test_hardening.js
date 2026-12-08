@@ -424,62 +424,11 @@ test("Payidar güvenlik ve veri bütünlüğü regresyonları", async (t) => {
     );
     assert.equal(customer.kvkkConsent, false);
     assert.equal(customer.contactPermission, false);
-    assert.equal(
-      (
-        await request("/api/customers/" + customer.id + "/share", tokenA, {
-          action: "share",
-          legalBasisNote: "Onay",
-        })
-      ).status,
-      400,
-    );
-    await request(
-      "/api/customers/" + customer.id,
-      tokenA,
-      { kvkkConsent: true },
-      "PUT",
-    );
-    assert.equal(
-      (
-        await request("/api/customers/" + customer.id + "/share", tokenA, {
-          action: "share",
-          legalBasisNote: "Kayıtlı açık rıza",
-        })
-      ).status,
-      200,
-    );
-    assert.equal(
-      (
-        await request("/api/properties/" + property.id + "/share", tokenA, {
-          action: "share",
-        })
-      ).status,
-      200,
-    );
-    for (const endpoint of [
-      "/api/properties?scope=pool",
-      "/api/properties/" + property.id,
-      "/api/matching?customerId=" + customer.id,
-      "/api/matching?propertyId=" + property.id,
-    ]) {
-      const result = await request(endpoint, tokenB);
-      assert.equal(result.status, 200);
-      const text = JSON.stringify(result.data);
-      for (const secret of [
-        "Özel sahip",
-        "5551111111",
-        "Gizli not",
-        "Gizli adres",
-        "5559999999",
-        "Müşteri sırrı",
-      ])
-        assert.ok(!text.includes(secret), endpoint + " leaked " + secret);
+    for (const [kind, record] of [["properties", property], ["customers", customer]]) {
+      assert.equal((await request('/api/' + kind + '/' + record.id + '/share', tokenA, { action: 'share' })).status, 404);
+      assert.equal((await request('/api/' + kind + '/' + record.id, tokenB)).status, 404);
+      assert.equal((await request('/api/' + kind + '?scope=pool', tokenB)).status, 404);
     }
-    const publicCustomer = (
-      await request("/api/customers/" + customer.id, tokenB)
-    ).data;
-    assert.equal(publicCustomer.phone, null);
-    assert.match(publicCustomer.name, /\*/);
     assert.equal(
       (
         await request(
@@ -523,7 +472,7 @@ test("Payidar güvenlik ve veri bütünlüğü regresyonları", async (t) => {
       assert.equal(restored.status, 200, JSON.stringify(restored.data));
       const props = (await request("/api/properties", tokenA)).data;
       assert.ok(
-        props.every((p) => p.id !== property.id && p.shareStatus === "private"),
+        props.every((p) => p.id !== property.id && p.shareStatus === undefined),
       );
       const tasks = (await request("/api/followups", tokenA)).data;
       assert.ok(props.some((p) => p.id === tasks[0].relatedPropertyId));

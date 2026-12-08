@@ -413,7 +413,7 @@ async function handle(req, res, auth, db, pathname) {
     if (req.method !== "POST") fail("İşlem desteklenmiyor.", 405);
     const body = await parseBody(req);
     validateFields(body, { revision: "string" }, ["revision"]);
-    const result = await withDBLock((data, save) => {
+    const result = await withDBLock(async (data, save) => {
       const sale = (data.sales || []).find(
         (s) => s.id === paymentMatch[1] && s.companyId === auth.companyId,
       );
@@ -452,7 +452,7 @@ async function handle(req, res, auth, db, pathname) {
             : "distribution_undone",
         createdAt: new Date().toISOString(),
       });
-      save(data);
+      await save(data);
       return { success: true };
     });
     jsonResponse(res, 200, result);
@@ -486,10 +486,10 @@ async function handle(req, res, auth, db, pathname) {
       fail(
         "Oranlar 0?100 aras? tam say? ve toplam %100 olmal?. Emlak kaynak pay? dan??man kaynak paylar?n? a?amaz.",
       );
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const company = data.companies.find((c) => c.id === auth.companyId);
       company.distributionRules = body;
-      save(data);
+      await save(data);
     });
     jsonResponse(res, 200, body);
     return true;
@@ -527,7 +527,7 @@ async function handle(req, res, auth, db, pathname) {
     !organization.departments.some((d) => d.key === body.departmentKey)
   )
     fail("Dağıtım departmanı geçersiz.");
-  const result = await withDBLock((data, save) => {
+  const result = await withDBLock(async (data, save) => {
     const sale = findSale(data);
     if (sale.accounting?.status === "finalized") return sale.accounting;
     const calculation = preview(data, sale, {
@@ -563,7 +563,7 @@ async function handle(req, res, auth, db, pathname) {
       createdAt: now,
       revision: calculation.revision,
     });
-    save(data);
+    await save(data);
     return (
       sale.accounting || {
         ...calculation,

@@ -129,7 +129,7 @@ function pass(name) {
     [...document.querySelector('[name="leadSource"]').options].map(
       (o) => o.textContent,
     ),
-    ["Emlak"],
+    ["Hak sahibi seçin", "Ofis (Emlak)"],
   );
   assert.equal(input("preferredCity", "").value, "");
   assert.equal(
@@ -144,6 +144,7 @@ function pass(name) {
     document.getElementById("field-preferredDistricts").closest("details").open,
     false,
   );
+  input("leadSource", "emlak");
   input("name", "Selin Test");
   input("phone", "05320000000");
   input("totalBudget", "8000000");
@@ -164,12 +165,12 @@ function pass(name) {
   document
     .querySelector('[name="preferredDistricts"][value="İpekyolu"]')
     .click();
-  assert.equal(districtPicker.open, false);
+  assert.equal(districtPicker.open, true);
   districtPicker.open = true;
   document
     .querySelector('[name="preferredDistricts"][value="Edremit"]')
     .click();
-  assert.equal(districtPicker.open, false);
+  assert.equal(districtPicker.open, true);
   assert.match(
     districtPicker.querySelector("summary").textContent,
     /2 seçildi/,
@@ -181,6 +182,13 @@ function pass(name) {
       ),
     "Van neighborhoods",
   );
+  const neighborhoods = document.getElementById("field-preferredNeighborhoods");
+  neighborhoods.closest("details").open = true;
+  const choices = [...neighborhoods.querySelectorAll('input')].slice(0, 4);
+  assert.equal(choices.length, 4);
+  for (const choice of choices) { choice.click(); assert.ok(neighborhoods.closest("details").open); }
+  assert.equal(neighborhoods.querySelectorAll(':checked').length, 4);
+  for (const choice of choices) choice.click();
   document.querySelector(
     '[name="preferredNeighborhoods"][value="Bahçıvan"]',
   ).checked = true;
@@ -249,7 +257,11 @@ function pass(name) {
   click("new-property");
   await until(() => document.getElementById("field-title"), "property form");
   input("title", '<img src=x onerror="alert(1)"> Test portföy');
-  input("price", "7500000");
+  input("portfolioSource", "emlak");
+  const priceInput = input("price", "7500000");
+  priceInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  assert.equal(priceInput.value, "7.500.000");
+  assert.equal(document.querySelector('[name="assignedToUserId"]').value, "");
   input("city", "İstanbul");
   input("district", "Kadıköy");
   input("netArea", "120");
@@ -270,6 +282,8 @@ function pass(name) {
     "property saved",
   );
   global.FormData = nativeFormData;
+  assert.equal(state.properties[0].price, 7500000);
+  assert.equal(state.properties[0].assignedToUserId, null);
   const createdPhotos = (await api("/properties/" + state.properties[0].id)).images;
   assert.equal(createdPhotos.length, 16);
   assert.equal(new Set(createdPhotos).size, 16);
@@ -281,8 +295,26 @@ function pass(name) {
   );
   click("property-detail", state.properties[0].id);
   await until(() => document.querySelector(".detail-price"), "property detail");
+  click("property-gallery", state.properties[0].id);
+  await until(() => document.querySelectorAll('.photo-tile').length === 16, "photo collage");
+  assert.equal(document.querySelectorAll('#dialog [data-action="download-photo"]').length, 16);
+  assert.equal(document.querySelector('#dialog a[download]').textContent, "Tüm fotoğrafları indir");
+  assert.equal(document.querySelector('#dialog [target="_blank"]'), null);
+  click("view-photo", "0");
+  await until(() => document.querySelector('.photo-viewer img'), "photo viewer");
+  assert.equal(document.querySelector('.photo-viewer img').getAttribute('src'), createdPhotos[0]);
+  click("view-photo", "1");
+  await until(() => document.querySelector('.photo-viewer img')?.getAttribute('src') === createdPhotos[1], "next photo");
+  document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  assert.equal(document.querySelector('.photo-viewer img').getAttribute('src'), createdPhotos[0]);
+  click("property-gallery", state.properties[0].id);
+  await until(() => document.querySelectorAll('.photo-tile').length === 16, "return to collage");
+  click("property-detail", state.properties[0].id);
+  await until(() => document.querySelector('.detail-price'), "return to portfolio");
   click("edit-property", state.properties[0].id);
   await until(() => document.getElementById("field-price"), "edit property");
+  assert.equal(document.getElementById("field-price").value, "7.500.000");
+  input("portfolioSource", "emlak");
   input("price", "7600000");
   assert.equal(document.querySelectorAll('[name="keep-images"]:checked').length, 16);
   document.querySelector('[name="keep-images"]').checked = false;
@@ -443,6 +475,7 @@ function pass(name) {
   click("new-property");
   await until(() => document.getElementById("field-price"), "invalid form");
   input("title", "");
+  input("portfolioSource", "emlak");
   input("price", "-1");
   submit("record-form");
   await until(
@@ -504,7 +537,7 @@ function pass(name) {
     [...document.querySelector('[name="leadSource"]').options].map(
       (o) => o.textContent,
     ),
-    ["Emlak", "Test Danışman"],
+    ["Hak sahibi seçin", "Ofis (Emlak)", "Test Danışman"],
   );
   click("close-dialog");
   location.hash = "team";
@@ -587,8 +620,6 @@ function pass(name) {
     new dom.window.Event("change", { bubbles: true }),
   );
   input("advisorId", advisor.userId);
-  input("customerSourceId", "emlak");
-  input("propertySourceId", "emlak");
   input("receivedAmount", "70000").dispatchEvent(
     new dom.window.Event("input", { bubbles: true }),
   );
@@ -747,6 +778,7 @@ function pass(name) {
   await until(() => document.querySelector("main h1")?.textContent === "Danışman takibi", "coordination team");
   click("send-message", brokerUserId);
   await until(() => document.querySelector('#record-form [name="text"]'), "message form");
+  assert.equal(document.getElementById("selected-recipients").textContent, "Deniz Yılmaz");
   input("text", "Müşteri görüşmesi takip edildi.");
   submit("record-form");
   await until(() => !document.getElementById("dialog").open, "message sent");
@@ -757,6 +789,20 @@ function pass(name) {
   folder.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   await until(() => document.querySelector("main")?.textContent.includes("Müşteri görüşmesi takip edildi."), "sent message");
   pass("Genel Koordinasyon salt okunur panel ve mesaj gönderme");
+  location.hash = "tasks";
+  await until(() => document.querySelector('[data-action="new-task"]'), "personal notes page");
+  assert.match(document.querySelector('[data-action="new-task"]').textContent, /Yapılacak iş/);
+  click("new-task");
+  await until(() => document.querySelector('[name="notes"]'), "personal note form");
+  assert.equal(document.querySelector('[name="assignedUserIds"]'), null);
+  input("notes", "Cuma gününden kalan kişisel iş");
+  submit("record-form");
+  await until(() => !document.getElementById("dialog").open && state.tasks.some(t => t.notes === "Cuma gününden kalan kişisel iş"), "personal note saved");
+  const personal = state.tasks.find(t => t.notes === "Cuma gününden kalan kişisel iş");
+  await until(() => document.querySelector('[data-action="complete-task"][data-id="' + personal.id + '"]'), "personal note visible");
+  click("complete-task", personal.id);
+  await until(() => state.tasks.find(t => t.id === personal.id)?.isCompleted && document.querySelector('[data-action="complete-task"][data-id="' + personal.id + '"].done'), "completed note stays visible");
+
   click("logout");
   await until(() => document.getElementById("auth-form"), "coordinator logout");
   location.hash = "dashboard";

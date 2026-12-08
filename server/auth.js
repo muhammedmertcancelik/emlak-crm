@@ -1,6 +1,6 @@
 ﻿"use strict";
 const crypto = require("node:crypto");
-const { readDB } = require("./db");
+const { readDB, withDBLock } = require("./db");
 if (
   process.env.NODE_ENV === "production" &&
   (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)
@@ -9,7 +9,6 @@ if (
 }
 const SECRET = process.env.JWT_SECRET || crypto.randomBytes(48).toString("hex");
 const TOKEN_EXPIRY_MS = 8 * 60 * 60 * 1000;
-const revoked = new Map();
 function hashPassword(password) {
   if (
     typeof password !== "string"
@@ -40,15 +39,17 @@ function verifyPassword(password, storedHash) {
     Buffer.from(parts[2], "hex"),
   );
 }
-function createToken(payload) {
-  const user = (readDB().users || []).find((u) => u.id === payload.userId);
+function createToken(payload, version) {
+  if (version === undefined) {
+    version = (readDB().users || []).find((u) => u.id === payload.userId)?.authVersion || 0;
+  }
   const header = Buffer.from(
     JSON.stringify({ alg: "HS256", typ: "JWT" }),
   ).toString("base64url");
   const body = Buffer.from(
     JSON.stringify({
       ...payload,
-      version: user?.authVersion || 0,
+      version,
       jti: crypto.randomUUID(),
       iat: Date.now(),
       exp: Date.now() + TOKEN_EXPIRY_MS,
@@ -79,7 +80,7 @@ function verifyToken(token) {
       !Number.isFinite(payload.exp) ||
       payload.exp <= Date.now() ||
       !payload.jti ||
-      revoked.has(payload.jti)
+      typeof payload.jti !== "string"
     )
       return null;
     return payload;
@@ -96,11 +97,15 @@ function requestToken(req) {
     .find((c) => c.startsWith("crm_session="));
   return cookie ? cookie.slice("crm_session=".length) : "";
 }
-function revokeSession(req) {
+async function revokeSession(req) {
   const payload = verifyToken(requestToken(req));
-  for (const [id, expires] of revoked)
-    if (expires <= Date.now()) revoked.delete(id);
-  if (payload) revoked.set(payload.jti, payload.exp);
+  if (!payload) return;
+  await withDBLock(async (db, save) => {
+    const now = Date.now();
+    db.revokedSessions = (db.revokedSessions || []).filter((session) => session.expiresAt > now && session.id !== payload.jti);
+    db.revokedSessions.push({ id: payload.jti, expiresAt: payload.exp });
+    await save(db);
+  });
 }
 function sessionCookie(token = "") {
   return `crm_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? TOKEN_EXPIRY_MS / 1000 : 0}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
@@ -108,6 +113,7 @@ function sessionCookie(token = "") {
 function resolveAuthContext(req, db) {
   const payload = verifyToken(requestToken(req));
   if (!payload?.userId) return null;
+  if ((db.revokedSessions || []).some((session) => session.id === payload.jti)) return null;
   const user = (db.users || []).find(
     (u) => u.id === payload.userId && u.status === "active",
   );
@@ -124,6 +130,7 @@ function resolveAuthContext(req, db) {
     );
   if (!company) return null;
   return {
+    authVersion: user.authVersion || 0,
     user: {
       id: user.id,
       email: user.email,

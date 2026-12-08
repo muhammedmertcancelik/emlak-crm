@@ -8,7 +8,6 @@
   departments: [],
   page: "dashboard",
   filters: {},
-  poolKind: "properties",
   companyTab: "members",
   teamMemberId: null,
   teamRecords: "selected",
@@ -67,7 +66,7 @@ export const icon = (name) =>
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
   (icons[name] || icons.grid) +
   '"/></svg>';
-const blockedAction = action => ((state.session?.role === "department_user" && !["new-property", "new-customer", "quick-add"].includes(action) || state.session?.role === "coordinator") && /^(new-|edit-|delete-|share-|unshare-|archive-|restore|complete-task|quick-add|favorite|toggle-favorite|assign)/.test(action));
+const blockedAction = action => !["new-task", "edit-task", "delete-task", "complete-task", "new-janitor", "edit-janitor", "delete-janitor"].includes(action) && ((state.session?.role === "department_user" && !["new-property", "new-customer", "quick-add"].includes(action) || state.session?.role === "coordinator") && /^(new-|edit-|delete-|archive-|restore|complete-task|quick-add|favorite|toggle-favorite|assign)/.test(action));
 export const btn = (text, action, id = "", style = "", symbol = "") =>
   blockedAction(action) ? "" :
   '<button type="button" class="btn ' +
@@ -178,7 +177,8 @@ export function money(value, currency = "TRY", compact = false) {
     currency: ["TRY", "USD", "EUR", "GBP"].includes(currency)
       ? currency
       : "TRY",
-    maximumFractionDigits: compact ? 1 : 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: compact ? 1 : 2,
     notation: compact ? "compact" : "standard",
   }).format(n);
 }
@@ -213,7 +213,7 @@ export const canEdit = (item) =>
   (manager() ||
     (item.assignedToUserId || item.createdById) === state.session?.user?.id);
 export const canTask = (item) =>
-  !["coordinator", "department_user"].includes(state.session?.role) && (manager() || item.assignedToUserId === state.session?.user?.id);
+  (manager() || item.assignedToUserId === state.session?.user?.id);
 export const safeImage = (value) =>
   typeof value === "string" &&
   (/^https:\/\//i.test(value) || /^\/[^/]/.test(value))

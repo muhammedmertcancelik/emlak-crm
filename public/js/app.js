@@ -1,13 +1,12 @@
 import {
   staffForm,
   saleForm,
-  networkKeyForm,
-  networkConnectForm,
 } from "./office.js";
 import { distributionForm, rulesForm, paymentForm } from "./accounting.js";
 import { state, esc, btn, api, loadData, toast, empty } from "./core.js";
 import { pages, shell, renderers, authView } from "./views.js";
 import { messageForm } from "./coordination.js";
+import { janitorForm } from "./janitors.js";
 import {
   receiptForm,
   expenseForm,
@@ -22,11 +21,13 @@ import {
   openForm,
   submitRecord,
   propertyDetail,
+  propertyGallery,
+  viewPropertyPhoto,
+  downloadPropertyPhoto,
   customerDetail,
   quickAdd,
   passwordForm,
   inviteForm,
-  shareForm,
   restoreForm,
   isActiveForm,
 } from "./forms.js";
@@ -45,7 +46,7 @@ function auth(mode = "login") {
 }
 async function render() {
   if (!state.session) return;
-  if (state.session.role === "department_user" && !["dashboard", "properties", "customers", "tasks", "inbox", "reports", "department", "settings", "guide", "search"].includes(state.page)) {
+  if (state.session.role === "department_user" && !["dashboard", "properties", "customers", "tasks", "inbox", "reports", "department", "settings", "search"].includes(state.page)) {
     state.page = "dashboard";
     location.hash = "dashboard";
   }
@@ -136,6 +137,16 @@ async function mutate(
   toast(message);
 }
 const actions = {
+  "portfolio-section": (section) => {
+    state.filters = { section };
+    return render();
+  },
+  "new-janitor": () => janitorForm(),
+  "edit-janitor": (id) => janitorForm(id),
+  "delete-janitor": (id) => {
+    if (confirm("Bu kapıcı kaydını kalıcı olarak silmek istiyor musunuz?"))
+      return mutate("/janitors/" + encodeURIComponent(id), "DELETE", {}, "Kapıcı kaydı silindi.");
+  },
   "send-message": messageForm,
   "read-message": id => mutate("/messages/" + encodeURIComponent(id) + "/read", "POST", {}, "Mesaj okundu."),
   "remove-message": id => {
@@ -169,9 +180,6 @@ const actions = {
       {},
       "Okundu olarak işaretlendi.",
     ),
-  "network-key": networkKeyForm,
-  "network-connect": networkConnectForm,
-  "network-revoke": (id) => mutate("/network/revoke", "POST", { id }),
   "new-staff": staffForm,
   "new-sale": saleForm,
   "commission-detail": distributionForm,
@@ -184,8 +192,6 @@ const actions = {
     closeDialog();
     navigate(id);
   },
-  "auth-login": () => auth("login"),
-  "auth-register": () => auth("register"),
   "toggle-password": (id, button) => {
     const el = document.getElementById(id || "auth-password");
     if (!el) return;
@@ -217,6 +223,9 @@ const actions = {
   "edit-department": (id) => openForm("department", id),
   "edit-company": () => openForm("company"),
   "property-detail": (id) => propertyDetail(id),
+  "property-gallery": (id) => propertyGallery(id),
+  "view-photo": (id) => viewPropertyPhoto(id),
+  "download-photo": (id) => downloadPropertyPhoto(id),
   "customer-detail": (id) => customerDetail(id),
   "task-property": (id) => openForm("task", "", { relatedPropertyId: id }),
   "edit-task": (id) => openForm("task", id),
@@ -250,14 +259,6 @@ const actions = {
   },
   "clear-filters": () => {
     state.filters = {};
-    return render();
-  },
-  "pool-kind": (id) => {
-    state.poolKind = id;
-    return render();
-  },
-  "pool-scope": (id) => {
-    state.filters.scope = id;
     return render();
   },
   "company-tab": (id) => {
@@ -346,22 +347,6 @@ const actions = {
       {},
       "Portföyün arşiv durumu güncellendi.",
     ),
-  "share-property": (id) => shareForm("property", id),
-  "share-customer": (id) => shareForm("customer", id),
-  "unshare-property": (id) =>
-    mutate(
-      "/properties/" + encodeURIComponent(id) + "/share",
-      "POST",
-      { action: "revoke" },
-      "Portföy paylaşımı kapatıldı.",
-    ),
-  "unshare-customer": (id) =>
-    mutate(
-      "/customers/" + encodeURIComponent(id) + "/share",
-      "POST",
-      { action: "revoke" },
-      "Müşteri paylaşımı kapatıldı.",
-    ),
   invite: () => inviteForm(),
   "revoke-invite": (id) => {
     if (confirm("Bu davet bağlantısını iptal etmek istiyor musunuz?"))
@@ -418,9 +403,7 @@ document.addEventListener("submit", async (event) => {
   try {
     if (form.id === "auth-form") {
       const data = Object.fromEntries(new FormData(form));
-      if (authMode === "register")
-        await api("/auth/register", { method: "POST", body: data });
-      else if (authMode === "invite") {
+      if (authMode === "invite") {
         await api("/auth/accept-invitation", {
           method: "POST",
           body: { ...data, token: inviteToken },

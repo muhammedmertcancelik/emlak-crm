@@ -24,5 +24,9 @@ test/sandbox/backups/
 data/backups/
 
 data/uploads/
+data/database.json
+test/sandbox/test_database.json
 test-result.log
 data/.network-key
+__pycache__/
+*.pyc

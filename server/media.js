@@ -8,6 +8,24 @@ const { canViewOfficeRecord } = require("./record-access");
 const directory =
   process.env.CRM_UPLOAD_DIR || path.join(__dirname, "../data/uploads");
 async function handle(req, res, auth, db, pathname) {
+  if (pathname === "/api/media/photos.zip" && req.method === "GET") {
+    const propertyId = new URL(req.url, "http://localhost").searchParams.get("propertyId");
+    const property = (db.properties || []).find(p => p.id === propertyId && canViewOfficeRecord("properties", p, auth, db));
+    if (!property) fail("Portföy bulunamadı.", 404);
+    if (!property.images?.length) fail("Bu portföyde fotoğraf bulunmuyor.", 404);
+    const files = property.images.map((url, index) => {
+      const id = /^\/api\/media\/([a-f0-9-]+\.(?:jpg|png|webp))$/.exec(url)?.[1];
+      const media = id && (db.media || []).find(m => m.id === id && m.companyId === auth.companyId && m.kind === "image");
+      if (!media) fail("Toplu indirme için tüm fotoğrafların sisteme yüklenmiş olması gerekir.");
+      return { path: path.join(directory, id), name: "fotograf-" + String(index + 1).padStart(3, "0") + path.extname(id) };
+    });
+    try { await require("./photo-zip").sendPhotoZip(res, files); }
+    catch (error) {
+      if (error.code === "ENOENT") fail("Fotoğraf dosyası bulunamadı. Portföy fotoğraflarını kontrol edin.", 404);
+      throw error;
+    }
+    return true;
+  }
   if (pathname === "/api/media" && req.method === "POST") {
     const limit = 50 * 1024 * 1024;
     const kind = new URL(req.url, "http://localhost").searchParams.get("kind");
@@ -53,7 +71,7 @@ async function handle(req, res, auth, db, pathname) {
       mode: 0o600,
     });
     try {
-      await withDBLock((data, save) => {
+      await withDBLock(async (data, save) => {
         data.media ||= [];
         data.media.push({
           id,
@@ -64,7 +82,7 @@ async function handle(req, res, auth, db, pathname) {
           size: length,
           createdAt: new Date().toISOString(),
         });
-        save(data);
+        await save(data);
       });
     } catch (error) {
       await fs.promises.unlink(path.join(directory, id));
@@ -101,8 +119,8 @@ async function handle(req, res, auth, db, pathname) {
       "Content-Length": bytes.length,
       "Cache-Control": "no-store",
       "Content-Disposition":
-        media.kind === "document"
-          ? 'attachment; filename="portfoy.pdf"'
+        media.kind === "document" || new URL(req.url, "http://localhost").searchParams.get("download") === "1"
+          ? 'attachment; filename="portfoy-' + id + '"'
           : "inline",
     });
     res.end(bytes);

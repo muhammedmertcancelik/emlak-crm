@@ -86,13 +86,14 @@ const { pathToFileURL } = require("node:url");
       "inline handler in " + name,
     );
   }
-  for (const mode of ["login", "register", "invite"]) {
+  for (const mode of ["login", "invite"]) {
     const html = views.authView(mode, {
       email: "qa@example.test",
       companyName: attack,
     });
     assert.ok(html.includes('id="auth-form"'));
     assert.ok(!html.includes(attack));
+    assert.doesNotMatch(html, /auth-register|Hesap oluşturun|name="companyName"/);
   }
   assert.equal(core.safeImage("javascript:alert(1)"), "");
   assert.equal(core.safeImage("//evil.example/a"), "");
@@ -114,7 +115,7 @@ const { pathToFileURL } = require("node:url");
   }
   assert.ok(!/\s(?:onclick|onchange|onerror|onsubmit)="/.test(html));
   console.log(
-    "PASS: 10 ekran, 3 giriş görünümü, XSS kaçışı, güvenli URL, İstanbul tarihi ve statik dosya bağlantıları.",
+    "PASS: 10 ekran, 2 giriş görünümü, XSS kaçışı, güvenli URL, İstanbul tarihi ve statik dosya bağlantıları.",
   );
 })().catch((error) => {
   console.error(error);

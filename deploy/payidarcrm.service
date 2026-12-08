@@ -1,0 +1,22 @@
+[Unit]
+Description=Payidar CRM
+After=network.target postgresql.service
+
+[Service]
+User=payidarcrm
+Group=payidarcrm
+WorkingDirectory=/opt/payidarcrm
+EnvironmentFile=/etc/payidarcrm.env
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=payidarcrm
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

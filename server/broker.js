@@ -4,7 +4,6 @@ const { withDBLock } = require("./db");
 const { fail, parseBody, validateFields, jsonResponse } = require("./security");
 const accounting = require("./accounting");
 const {
-  responsibleUserId,
   isResponsible,
   canViewOfficeRecord,
   canEditRecord,
@@ -71,7 +70,7 @@ async function handle(req, res, auth, db, pathname) {
       Math.max(1, Math.floor(Number(params.get("limit")) || 30)),
     );
     const items = (db[kind] || [])
-      .filter((row) => canViewOfficeRecord(kind, row, auth))
+      .filter((row) => canViewOfficeRecord(kind, row, auth, db))
       .filter((row) => {
         if (
           q &&
@@ -135,7 +134,7 @@ async function handle(req, res, auth, db, pathname) {
         isOwn: true,
         canEdit: canEditRecord(row, auth),
         assignedToUserName:
-          db.users.find((u) => u.id === responsibleUserId(row))?.fullName || null,
+          db.users.find((u) => u.id === row.assignedToUserId)?.fullName || null,
         createdByName:
           db.users.find((u) => u.id === row.createdById)?.fullName || null,
       })),
@@ -144,7 +143,7 @@ async function handle(req, res, auth, db, pathname) {
   const readMatch = pathname.match(/^\/api\/followups\/([^/]+)\/read$/);
   if (readMatch && req.method === "POST") {
     return send(
-      await withDBLock((data, save) => {
+      await withDBLock(async (data, save) => {
         const task = (data.followUps || []).find(
           (t) =>
             t.id === readMatch[1] &&
@@ -153,7 +152,7 @@ async function handle(req, res, auth, db, pathname) {
         );
         if (!task) fail("Görev bulunamadı.", 404);
         task.readAt ||= new Date().toISOString();
-        save(data);
+        await save(data);
         return { success: true };
       }),
     );
@@ -287,7 +286,7 @@ async function handle(req, res, auth, db, pathname) {
   )
     fail("Geçerli bir tarih seçin.");
   return send(
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       data.brokerRequests ||= [];
       if (
         data.brokerRequests.some(
@@ -437,7 +436,7 @@ async function handle(req, res, auth, db, pathname) {
         companyId: auth.companyId,
         path: pathname,
       });
-      save(data);
+      await save(data);
       return { success: true };
     }),
   );

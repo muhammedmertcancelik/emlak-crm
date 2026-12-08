@@ -1,4 +1,5 @@
-import { reportsView, networkView } from "./office.js";
+import { reportsView } from "./office.js";
+import { janitorsView, portfolioTabs } from "./janitors.js";
 import { salesView, financeView } from "./accounting.js";
 import { auditView } from "./broker.js";
 import { messagesPanel, coordinationTeam } from "./coordination.js";
@@ -27,7 +28,11 @@ import {
   field,
 } from "./core.js";
 export const pages = {
-  department: ["Departmanım", "Yöneticinizin hesabınıza atadığı departman.", "building"],
+  department: [
+    "Departmanım",
+    "Yöneticinizin hesabınıza atadığı departman.",
+    "building",
+  ],
   audit: ["İşlem geçmişi", "Kayıt ve ödeme değişiklikleri.", "clock"],
   inbox: ["Mesaj kutusu", "Size atanan görevler.", "users"],
   sales: ["Satış bitirme", "Tamamlanan satış ve kiralama işlemleri.", "home"],
@@ -36,7 +41,7 @@ export const pages = {
     "Aylık kazanç, tahsilatlar ve işlem geçmişi.",
     "building",
   ],
-  network: ["Ortak ağ API", "Sunucular arası ortak ağ.", "network"],
+  network: ["Ortak ağ", "Yakında hizmetinizde.", "network"],
   reports: ["Özetler", "Portföy, müşteri ve satış özeti.", "grid"],
   dashboard: [
     "Genel bakış",
@@ -63,11 +68,7 @@ export const pages = {
     "Müşteri beklentilerini portföyünüzle karşılaştırın.",
     "match",
   ],
-  pool: [
-    "Ortak ağ",
-    "Diğer ofislerle paylaşılan portföyleri ve talepleri keşfedin.",
-    "network",
-  ],
+  pool: ["Ortak ağ", "Yakında hizmetinizde.", "network"],
   company: [
     "Şirket ve ekip",
     "Ofis bilgileri, ekip üyeleri ve departmanlar.",
@@ -82,11 +83,6 @@ export const pages = {
     "Hesap ve veriler",
     "Hesabınızı ve şirket verilerinizi yönetin.",
     "settings",
-  ],
-  guide: [
-    "Kullanım rehberi",
-    "İlk kaydınızdan başarılı bir satışa, adım adım Payidar.",
-    "help",
   ],
   search: [
     "Arama sonuçları",
@@ -108,8 +104,12 @@ const link = (key, count = "") =>
   "</a>";
 export function shell() {
   const s = state.session;
-  pages.customers[0] = ["agent", "department_user"].includes(s.role) ? "Müşterilerim" : "Müşteriler";
-  pages.properties[0] = ["agent", "department_user"].includes(s.role) ? "Portföylerim" : "Portföy";
+  pages.customers[0] = ["agent", "department_user"].includes(s.role)
+    ? "Müşterilerim"
+    : "Müşteriler";
+  pages.properties[0] = ["agent", "department_user"].includes(s.role)
+    ? "Portföylerim"
+    : "Portföy";
   return (
     '<div class="shell"><button class="nav-scrim" data-action="menu" aria-label="Menüyü kapat"></button><aside class="sidebar" aria-label="Ana menü"><a class="brand" href="#dashboard"><span class="brand-mark">P</span><span>payidar<small>GAYRİMENKUL CRM</small></span></a><div class="nav-section">ÇALIŞMA ALANI</div><nav>' +
     link("dashboard") +
@@ -120,22 +120,28 @@ export function shell() {
       "inbox",
       state.tasks.filter(
         (t) => t.assignedToUserId === state.session.user.id && !t.readAt,
-      ).length + (state.messages || []).filter(m => !m.readAt).length,
+      ).length + (state.messages || []).filter((m) => !m.readAt).length,
     ) +
-    (["coordinator", "department_user"].includes(s.role) ? "" : link("matching") + link("pool")) +
+    (["coordinator", "department_user"].includes(s.role)
+      ? ""
+      : link("matching") + link("pool")) +
     '<div class="nav-section">YÖNETİM</div>' +
     (manager()
       ? link("team") +
         link("sales") +
         link("finance") +
         link("reports") +
-        link("audit") +
-        link("network")
-      : s.role === "coordinator" ? link("team") : s.role === "department_user" ? link("department") + link("reports") : "") +
-    (["coordinator", "department_user"].includes(s.role) ? "" : link("company")) +
+        link("audit")
+      : s.role === "coordinator"
+        ? link("team")
+        : s.role === "department_user"
+          ? link("department") + link("reports")
+          : "") +
+    (["coordinator", "department_user"].includes(s.role)
+      ? ""
+      : link("company")) +
     link("settings") +
     '</nav><div class="sidebar-bottom">' +
-    link("guide") +
     '<button class="nav-link" data-action="logout">' +
     icon("logout") +
     'Güvenli çıkış</button><div class="workspace-note">Daha düzenli bir ofis.<br>Daha güçlü müşteri ilişkileri.</div></div></aside><header class="topbar">' +
@@ -172,12 +178,13 @@ export function heading(actions = "") {
     (state.page === "dashboard"
       ? manager()
         ? "Broker paneli"
-        : state.session.role === "department_user" ? "Departman paneli"
-        : state.session.role === "coordinator"
-          ? "Genel Koordinasyon"
-        : state.session.role === "secretary"
-          ? "Sekreter paneli"
-          : "Danışman paneli"
+        : state.session.role === "department_user"
+          ? "Departman paneli"
+          : state.session.role === "coordinator"
+            ? "Genel Koordinasyon"
+            : state.session.role === "secretary"
+              ? "Sekreter paneli"
+              : "Danışman paneli"
       : title) +
     "</h1><p>" +
     description +
@@ -211,9 +218,10 @@ export function propertyTable(list, compact = false, pool = false) {
     );
   return (
     '<div class="table-wrap"><table><thead><tr><th>Portföy</th><th>Durum</th><th>Fiyat</th>' +
-    (!compact
-      ? "<th>Özellikler</th><th>" + (pool ? "Ofis" : "Danışman") + "</th>"
-      : "") +
+    (!compact ? "<th>Özellikler</th>" : "") +
+    "<th>" +
+    (pool ? "Ofis" : "Danışman") +
+    "</th>" +
     '<th><span class="small">İşlem</span></th></tr></thead><tbody>' +
     list
       .map(
@@ -228,9 +236,6 @@ export function propertyTable(list, compact = false, pool = false) {
           esc([p.district, p.city].filter(Boolean).join(", ")) +
           "</span></div></div></td><td>" +
           statusBadge(p.status) +
-          (p.shareStatus !== "private" && p.shareStatus
-            ? '<span class="sub">Ortak ağda</span>'
-            : "") +
           '</td><td class="money">' +
           money(p.price, p.currency) +
           "</td>" +
@@ -241,18 +246,18 @@ export function propertyTable(list, compact = false, pool = false) {
               esc(p.netArea || "—") +
               ' m²<span class="sub">' +
               esc(label(p.type)) +
-              "</span></td><td>" +
-              esc(
-                pool
-                  ? p.ownerCompanyName
-                  : p.assignedToUserName ||
-                    state.members.find(
-                      (m) => m.userId === (p.assignedToUserId || p.createdById),
-                    )?.fullName ||
-                    p.createdByName || "Atanmamış",
-              ) +
-              "</td>"
+              "</span></td>"
             : "") +
+          "<td>" +
+          esc(
+            pool
+              ? p.ownerCompanyName
+              : p.assignedToUserName ||
+                  state.members.find((m) => m.userId === p.assignedToUserId)
+                    ?.fullName ||
+                  "Atanmamış",
+          ) +
+          "</td>" +
           '<td><div class="actions">' +
           iconBtn("eye", "Portföyü incele", "property-detail", p.id) +
           (canEdit(p) && !compact
@@ -319,7 +324,7 @@ export function taskRows(list, compact = false) {
             )
           : "") +
         "</div></div>" +
-        (!compact && canTask(t)
+        (!compact && canTask(t) && (manager() || t.isPersonal)
           ? '<div class="actions">' +
             iconBtn("edit", "Görevi düzenle", "edit-task", t.id) +
             iconBtn("trash", "Görevi sil", "delete-task", t.id) +
@@ -343,10 +348,7 @@ export function dashboard() {
   const total = props
     .filter((p) => (p.currency || "TRY") === "TRY")
     .reduce((sum, p) => sum + Number(p.price || 0), 0);
-  const schedule = [
-    ...due,
-    ...pending.filter((t) => dateKey(t.dueDate) !== today()),
-  ].slice(0, 4);
+  const schedule = state.tasks.slice(0, 8);
   return (
     heading(
       '<span class="date-label">' +
@@ -355,7 +357,11 @@ export function dashboard() {
         "</span>" +
         btn("Yeni kayıt", "quick-add", "", "primary", "plus"),
     ) +
-    (state.session.role === "department_user" ? '<div class="notice">' + esc(state.departments[0]?.name || "Departman atanmamış") + ' · Yalnızca kendi eklediğiniz kayıtlar gösterilir.</div>' : "") +
+    (state.session.role === "department_user"
+      ? '<div class="notice">' +
+        esc(state.departments[0]?.name || "Departman atanmamış") +
+        " · Yalnızca kendi eklediğiniz kayıtlar gösterilir.</div>"
+      : "") +
     '<div class="metrics">' +
     metric(
       "Aktif portföy",
@@ -458,7 +464,7 @@ export function filterProperties(list) {
       (!f.min || p.price >= Number(f.min)) &&
       (!f.max || p.price <= Number(f.max)) &&
       (!f.rooms || p.rooms === f.rooms) &&
-      (!f.mine || (p.assignedToUserId || p.createdById) === state.session.user.id) &&
+      (!f.mine || p.assignedToUserId === state.session.user.id) &&
       (!f.favorite || p.isFavorite),
   );
 }
@@ -501,11 +507,13 @@ async function records(kind) {
   return api("/records/" + kind + "?" + params);
 }
 export async function properties() {
+  if (state.filters.section === "janitors") return janitorsView();
   const f = state.filters;
   const result = await records("properties");
   const list = result.items;
   return (
     heading(btn("Portföy ekle", "new-property", "", "primary", "plus")) +
+    portfolioTabs() +
     (state.session.role !== "department_user"
       ? '<div class="tabs" role="group" aria-label="Portföy kapsamı">' +
         [
@@ -514,10 +522,20 @@ export async function properties() {
         ]
           .map(([value, title]) => {
             const selected = value === "mine" ? !!f.mine : !f.mine;
-            return '<button type="button" class="tab' + (selected ? " active" : "") +
-              '" data-action="property-scope" data-id="' + value +
-              '" aria-pressed="' + selected + '">' + title + '</button>';
-          }).join("") + "</div>"
+            return (
+              '<button type="button" class="tab' +
+              (selected ? " active" : "") +
+              '" data-action="property-scope" data-id="' +
+              value +
+              '" aria-pressed="' +
+              selected +
+              '">' +
+              title +
+              "</button>"
+            );
+          })
+          .join("") +
+        "</div>"
       : "") +
     '<div class="toolbar">' +
     searchControl("Başlık, bölge veya portföy kodu ara") +
@@ -535,7 +553,9 @@ export async function properties() {
     (f.advanced ? " open" : "") +
     ' id="advanced-filters"><summary>Diğer filtreler' +
     (Object.keys(f).filter(
-      (k) => !["q", "status", "type", "advanced", "mine", "page"].includes(k) && f[k],
+      (k) =>
+        !["q", "status", "type", "advanced", "mine", "page"].includes(k) &&
+        f[k],
     ).length
       ? " · Filtre uygulanıyor"
       : "") +
@@ -629,7 +649,12 @@ export function customerTable(list, pool = false) {
               .join(", ") || "Belirtilmedi",
           ) +
           "</td><td>" +
-          esc(pool ? c.ownerCompany?.name : c.createdByName || "Atanmamış") +
+          esc(
+            pool
+              ? c.ownerCompany?.name
+              : state.members.find((m) => m.userId === c.assignedToUserId)
+                  ?.fullName || "Atanmamış",
+          ) +
           '</td><td><div class="actions">' +
           iconBtn("match", "Uygun portföyleri bul", "match-customer", c.id) +
           (canEdit(c)
@@ -711,7 +736,7 @@ export async function inbox() {
     .filter((task) => task.assignedToUserId === state.session.user.id)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const query = norm(state.filters.inboxSearch || "");
-  const status = state.filters.inboxStatus || "pending";
+  const status = state.filters.inboxStatus || "all";
   const filtered = tasks.filter(
     (task) =>
       (status === "all" ||
@@ -720,7 +745,7 @@ export async function inbox() {
   );
   return (
     heading() +
-    await messagesPanel() +
+    (await messagesPanel()) +
     '<div class="form-grid"><label class="form-field">Görev ara<input class="control" type="search" data-filter="inboxSearch" value="' +
     esc(state.filters.inboxSearch || "") +
     '"></label>' +
@@ -780,7 +805,9 @@ export function tasks() {
         norm([t.title, t.notes, t.assignedToUserName].join(" ")).includes(
           norm(f.q),
         )) &&
-      (f.status === "done" ? t.isCompleted : !t.isCompleted) &&
+      (!f.status ||
+        f.status === "all" ||
+        (f.status === "done" ? t.isCompleted : !t.isCompleted)) &&
       (!f.day || dateKey(t.dueDate) === f.day) &&
       (f.status === "late" ? Date.parse(t.dueDate) < Date.now() : true),
   );
@@ -789,7 +816,15 @@ export function tasks() {
     (_, i) => new Date(Date.now() + i * 86400000),
   );
   return (
-    heading(btn("Görev ekle", "new-task", "", "primary", "plus")) +
+    heading(
+      btn(
+        manager() ? "Görev ekle" : "Yapılacak iş ekle",
+        "new-task",
+        "",
+        "primary",
+        "plus",
+      ),
+    ) +
     '<div class="week-strip">' +
     days
       .map((d) => {
@@ -816,7 +851,8 @@ export function tasks() {
     searchControl("Görev veya kişi ara") +
     '<div class="segmented" role="group" aria-label="Görev durumu">' +
     [
-      ["", "Bekleyen"],
+      ["", "Tümü"],
+      ["pending", "Bekleyen"],
       ["late", "Gecikmiş"],
       ["done", "Tamamlanan"],
     ]
@@ -843,7 +879,12 @@ export function tasks() {
       : empty(
           "Bu görünümde görev yok",
           "Yeni bir görev planlayın veya tarih ve durum filtrelerini değiştirin.",
-          btn("Görev ekle", "new-task", "", "small"),
+          btn(
+            manager() ? "Görev ekle" : "Yapılacak iş ekle",
+            "new-task",
+            "",
+            "small",
+          ),
         )) +
     "</section>" +
     footer()
@@ -949,9 +990,9 @@ export async function matching() {
               .map((m) => {
                 const r = m.property || m.customer;
                 return (
-                  '<article class="match-card"><div class="match-score"><strong>' +
+                  '<article class="match-card"><div class="match-score"><strong>%' +
                   m.score +
-                  '</strong><small>/ 100 UYUM</small></div><div class="match-info"><h3>' +
+                  '</strong><small>TOPLAM UYUM</small></div><div class="match-info"><h3>' +
                   esc(r?.title || r?.name) +
                   '</h3><div class="task-meta">' +
                   badge(
@@ -1001,43 +1042,13 @@ export async function matching() {
     footer()
   );
 }
-export async function pool() {
-  const kind = state.poolKind;
-  const own = state.filters.scope === "my_pool";
-  const data = await api("/" + kind + "?scope=" + (own ? "my_pool" : "pool"));
-  const list = data.filter(
-    (r) =>
-      !state.filters.q ||
-      norm(
-        [r.title, r.name, r.city, r.district, r.ownerCompanyName].join(" "),
-      ).includes(norm(state.filters.q)),
-  );
+export function pool() {
   return (
-    heading(
-      manager()
-        ? btn("Ortak ağ API oluştur / ekle", "navigate", "network")
-        : "",
-    ) +
-    '<div class="notice">Paylaşımlar ofis yöneticileri tarafından açılır. Diğer ofislerin müşteri iletişim bilgileri ve portföy sahiplerinin özel bilgileri gösterilmez.</div><div class="tabs"><button class="tab ' +
-    (kind === "properties" ? "active" : "") +
-    '" data-action="pool-kind" data-id="properties">Portföyler</button><button class="tab ' +
-    (kind === "customers" ? "active" : "") +
-    '" data-action="pool-kind" data-id="customers">Müşteri talepleri</button></div><div class="toolbar">' +
-    searchControl("Ortak ağda ara") +
-    '<div class="segmented"><button class="' +
-    (!own ? "active" : "") +
-    '" data-action="pool-scope" data-id="pool">Diğer ofisler</button><button class="' +
-    (own ? "active" : "") +
-    '" data-action="pool-scope" data-id="my_pool">Paylaştıklarımız</button></div></div><section class="panel">' +
-    (kind === "properties"
-      ? propertyTable(list, false, !own)
-      : customerTable(list, !own)) +
-    '<div class="table-footer">' +
-    list.length +
-    " kayıt</div></section>" +
-    footer()
+    heading() +
+    '<section class="panel"><div class="panel-body"><h2>Yakında hizmetinizde</h2><p>Ortak ağ şu anda kullanıma kapalıdır.</p></div></section>'
   );
 }
+
 export function team() {
   if (state.session.role === "coordinator") return coordinationTeam();
   if (!manager())
@@ -1050,7 +1061,7 @@ export function team() {
   const selectedId = selected?.userId;
   const allRecords = state.teamRecords === "all";
   const properties = state.properties.filter(
-    (p) => allRecords || (p.assignedToUserId || p.createdById) === selectedId,
+    (p) => allRecords || p.assignedToUserId === selectedId,
   );
   const customers = state.customers.filter(
     (c) => allRecords || (c.assignedToUserId || c.createdById) === selectedId,
@@ -1091,7 +1102,13 @@ export function team() {
                 "small",
               ) +
               (canEdit(record)
-                ? btn("Sil", "delete-" + kind, record.id, "small danger", "trash")
+                ? btn(
+                    "Sil",
+                    "delete-" + kind,
+                    record.id,
+                    "small danger",
+                    "trash",
+                  )
                 : "") +
               "</div></td></tr>",
           )
@@ -1109,7 +1126,7 @@ export function team() {
     members
       .map((m) => {
         const propertyCount = state.properties.filter(
-          (p) => (p.assignedToUserId || p.createdById) === m.userId,
+          (p) => p.assignedToUserId === m.userId,
         ).length;
         const customerCount = state.customers.filter(
           (c) => (c.assignedToUserId || c.createdById) === m.userId,
@@ -1142,7 +1159,9 @@ export function team() {
         "</p></div>" +
         '<div class="actions">' +
         badge(label(selected.role), "blue") +
-        (["agent", "secretary", "coordinator", "department_user"].includes(selected.role)
+        (["agent", "secretary", "coordinator", "department_user"].includes(
+          selected.role,
+        )
           ? btn("Düzenle", "edit-staff", selected.id, "small", "edit")
           : "") +
         (selected.role === "agent"
@@ -1150,17 +1169,27 @@ export function team() {
           : "") +
         "</div>" +
         '</div><div class="panel-body"><p>Kullanıcı adı: <strong>' +
-        esc(selected.username || selected.contactEmail || selected.email || "Kayıtlı değil") +
-        '</strong></p><p>Telefon: ' + esc(selected.phone || "Kayıtlı değil") +
-        '</p>' + (["owner", "admin"].includes(selected.role) ? '<p>Tüm departmanlardan sorumlu</p>' : '<label class="form-field">Departman<select class="control" data-member-dept="' +
-        esc(selected.id) +
-        '">' +
-        options(
-          state.departments.map((d) => [d.id, d.name]),
-          selected.departmentId,
-          "Departman yok",
+        esc(
+          selected.username ||
+            selected.contactEmail ||
+            selected.email ||
+            "Kayıtlı değil",
         ) +
-        "</select></label>") + "</div></section>"
+        "</strong></p><p>Telefon: " +
+        esc(selected.phone || "Kayıtlı değil") +
+        "</p>" +
+        (["owner", "admin"].includes(selected.role)
+          ? "<p>Tüm departmanlardan sorumlu</p>"
+          : '<label class="form-field">Departman<select class="control" data-member-dept="' +
+            esc(selected.id) +
+            '">' +
+            options(
+              state.departments.map((d) => [d.id, d.name]),
+              selected.departmentId,
+              "Departman yok",
+            ) +
+            "</select></label>") +
+        "</div></section>"
       : empty("Ekip üyesi yok", "Önce danışman oluşturun veya davet edin.")) +
     '<section class="panel"><div class="panel-head"><h2>Departmanlar</h2>' +
     badge(state.departments.length) +
@@ -1316,12 +1345,12 @@ export async function company() {
                           "edit",
                         ) +
                         btn(
-                              "Sil",
-                              "delete-department",
-                              d.id,
-                              "small danger",
-                              "trash",
-                            ) +
+                          "Sil",
+                          "delete-department",
+                          d.id,
+                          "small danger",
+                          "trash",
+                        ) +
                         "</div>"
                       : "") +
                     "</div></section>",
@@ -1343,31 +1372,49 @@ export async function company() {
                 "</span><div><strong>" +
                 esc(m.fullName) +
                 '</strong><span class="sub">' +
-                esc((m.username ? "Kullanıcı adı: " + m.username + " · " : "") + (m.contactEmail || "E-posta kayıtlı değil")) +
+                esc(
+                  (m.username ? "Kullanıcı adı: " + m.username + " · " : "") +
+                    (m.contactEmail || "E-posta kayıtlı değil"),
+                ) +
                 "</span></div></div></td><td>" +
                 badge(label(m.role), m.role === "owner" ? "blue" : "") +
                 "</td><td>" +
-                (["owner", "admin"].includes(m.role) ? "Tüm departmanlar" : manager()
-                  ? '<select class="control" data-member-dept="' +
-                    esc(m.id) +
-                    '" aria-label="' +
-                    esc(m.fullName) +
-                    ' departmanı">' +
-                    options(
-                      state.departments.map((d) => [d.id, d.name]),
-                      m.departmentId,
-                      "Departman yok",
-                    ) +
-                    "</select>"
-                  : esc(m.departmentName || "Atanmamış")) +
+                (["owner", "admin"].includes(m.role)
+                  ? "Tüm departmanlar"
+                  : manager()
+                    ? '<select class="control" data-member-dept="' +
+                      esc(m.id) +
+                      '" aria-label="' +
+                      esc(m.fullName) +
+                      ' departmanı">' +
+                      options(
+                        state.departments.map((d) => [d.id, d.name]),
+                        m.departmentId,
+                        "Departman yok",
+                      ) +
+                      "</select>"
+                    : esc(m.departmentName || "Atanmamış")) +
                 "</td><td>" +
                 date(m.joinedAt) +
                 "</td>" +
                 (manager()
                   ? "<td>" +
-                    (["agent", "secretary", "coordinator", "department_user"].includes(m.role) ? btn("Düzenle", "edit-staff", m.id, "small", "edit") : "") +
+                    ([
+                      "agent",
+                      "secretary",
+                      "coordinator",
+                      "department_user",
+                    ].includes(m.role)
+                      ? btn("Düzenle", "edit-staff", m.id, "small", "edit")
+                      : "") +
                     (m.role === "agent"
-                      ? btn("Sil", "delete-advisor", m.id, "small danger", "trash")
+                      ? btn(
+                          "Sil",
+                          "delete-advisor",
+                          m.id,
+                          "small danger",
+                          "trash",
+                        )
                       : "") +
                     "</td>"
                   : "") +
@@ -1439,70 +1486,7 @@ export function settings() {
           : "") +
         "</div></div></section>"
       : "") +
-    '<section class="panel"><div class="panel-head"><h2>Çalışmaya başlarken</h2>' +
-    icon("help") +
-    '</div><div class="panel-body"><p>Temel işlemleri, müşteri aşamalarını ve ekip yetkilerini kısa rehberden öğrenin.</p>' +
-    btn("Kullanım rehberi", "navigate", "guide", "", "help") +
-    "</div></section></div>" +
-    footer()
-  );
-}
-export function guide() {
-  const steps = [
-    [
-      "Portföyünüzü ekleyin",
-      "Portföy sayfasındaki “Portföy ekle” ile başlık, fiyat ve konum bilgilerini girin. Ayrıntılı özellikler ve özel notlar formdaki açılır bölümlerdedir.",
-      "properties",
-    ],
-    [
-      "Müşteri talebini kaydedin",
-      "Müşteriler sayfasında iletişim, bütçe ve bölge tercihlerini ekleyin. Görüşme ilerledikçe müşteri aşamasını güncelleyin.",
-      "customers",
-    ],
-    [
-      "Uygun seçenekleri karşılaştırın",
-      "Eşleştirme sayfasında müşteri veya portföy seçin. Her sonuçta puanı ve hangi tercihlerin karşılandığını inceleyin.",
-      "matching",
-    ],
-    [
-      "Bir sonraki adımı planlayın",
-      "Ajandaya arama, yer gösterimi veya sözleşme görevi ekleyin. İlgili müşteri ve portföyü bağlayın; iş bitince kutucuğu işaretleyin.",
-      "tasks",
-    ],
-    [
-      "Ekibinizle çalışın",
-      "Şirket ve ekip bölümünden davet bağlantısı oluşturun. Yöneticiler şirket kayıtlarını, danışmanlar kendi ekledikleri kayıtları düzenler.",
-      "company",
-    ],
-    [
-      "Kontrollü paylaşın",
-      "Kayıt detayındaki paylaşım işlemiyle portföyü veya onaylı müşteri talebini diğer ofislere açın. Aynı yerden paylaşımı geri çekebilirsiniz.",
-      "pool",
-    ],
-  ];
-  return (
-    heading() +
-    '<section class="panel"><div class="panel-body">' +
-    steps
-      .map(
-        ([title, copy, page], i) =>
-          '<div class="guide-step"><span class="step-number">' +
-          (i + 1) +
-          "</span><div><h3>" +
-          title +
-          "</h3><p>" +
-          copy +
-          "</p>" +
-          btn(
-            pages[page][0] + " sayfasını aç",
-            "navigate",
-            page,
-            "subtle small",
-          ) +
-          "</div></div>",
-      )
-      .join("") +
-    "</div></section>" +
+    "</div>" +
     footer()
   );
 }
@@ -1540,19 +1524,52 @@ export function search() {
   );
 }
 export const renderers = {
-  department: () => heading() + (state.departments.length ? state.departments.map(d =>
-    '<section class="panel"><div class="panel-head"><h2>' + esc(d.name) + '</h2></div><div class="panel-body"><p>' +
-    esc(d.description || "Departmanınız sistem yöneticisi tarafından yönetilir.") +
-    '</p><p>Bu panelde yalnızca kendi eklediğiniz müşteri ve portföyler gösterilir.</p></div></section>').join("") : empty("Departman atanmamış", "Departman ataması için sistem yöneticinizle görüşün.")),
+  department: () =>
+    heading() +
+    (state.departments.length
+      ? state.departments
+          .map(
+            (d) =>
+              '<section class="panel"><div class="panel-head"><h2>' +
+              esc(d.name) +
+              '</h2></div><div class="panel-body"><p>' +
+              esc(
+                d.description ||
+                  "Departmanınız sistem yöneticisi tarafından yönetilir.",
+              ) +
+              "</p><p>Bu panelde yalnızca kendi eklediğiniz müşteri ve portföyler gösterilir.</p></div></section>",
+          )
+          .join("")
+      : empty(
+          "Departman atanmamış",
+          "Departman ataması için sistem yöneticinizle görüşün.",
+        )),
   audit: auditView,
   inbox,
   sales: salesView,
   finance: financeView,
-  network: networkView,
-  reports: () => state.session.role === "department_user" ?
-    heading() + '<div class="metrics">' + metric("Portföylerim", state.properties.length, "Kendi eklediğiniz portföyler") +
-    metric("Müşterilerim", state.customers.length, "Kendi eklediğiniz müşteriler") +
-    metric("Açık görevlerim", state.tasks.filter(t => !t.isCompleted).length, "Size atanan görevler") + '</div>' : reportsView(),
+  network: pool,
+  reports: () =>
+    state.session.role === "department_user"
+      ? heading() +
+        '<div class="metrics">' +
+        metric(
+          "Portföylerim",
+          state.properties.length,
+          "Kendi eklediğiniz portföyler",
+        ) +
+        metric(
+          "Müşterilerim",
+          state.customers.length,
+          "Kendi eklediğiniz müşteriler",
+        ) +
+        metric(
+          "Açık görevlerim",
+          state.tasks.filter((t) => !t.isCompleted).length,
+          "Size atanan görevler",
+        ) +
+        "</div>"
+      : reportsView(),
   dashboard,
   properties,
   customers,
@@ -1562,17 +1579,11 @@ export const renderers = {
   company,
   team,
   settings,
-  guide,
   search,
 };
 export function authView(mode = "login", invite = null) {
-  const register = mode === "register",
-    accept = mode === "invite";
-  const title = accept
-    ? "Ekibinize katılın"
-    : register
-      ? "Ofisinizi oluşturalım."
-      : "Tekrar hoş geldiniz.";
+  const accept = mode === "invite";
+  const title = accept ? "Ekibinize katılın" : "Tekrar hoş geldiniz.";
   return (
     '<main class="auth" id="main"><section class="auth-story"><div class="brand"><span class="brand-mark">P</span><span>payidar<small>GAYRİMENKUL CRM</small></span></div><div><div class="eyebrow">OFİSİNİZİN ÇALIŞMA ALANI</div><h1>İlişkileri güçlendirin.<br><span>İşinizi büyütün.</span></h1><p>Portföyünüz, müşterileriniz ve günün planı. Her şey yerli yerinde, bir sonraki adım hep net.</p><div class="auth-art" aria-hidden="true"><div class="auth-art-head"><i></i><i></i><i></i><span>Ofisinize genel bakış</span></div><div class="auth-art-cards">' +
     ["home", "users", "calendar"]
@@ -1590,13 +1601,11 @@ export function authView(mode = "login", invite = null) {
     (accept
       ? esc(invite?.companyName || "Ofisiniz") +
         " ekibine katılmak için bilgilerinizi tamamlayın."
-      : register
-        ? "Ekibiniz için düzenli bir çalışma alanı kurun."
-        : "Çalışma alanınıza giriş yaparak kaldığınız yerden devam edin.") +
+      : "Çalışma alanınıza giriş yaparak kaldığınız yerden devam edin.") +
     '</p><form id="auth-form" data-mode="' +
-    mode +
+    (accept ? "invite" : "login") +
     '"><div class="form-error" role="alert"></div>' +
-    (register || accept
+    (accept
       ? field(
           "fullName",
           "Ad soyad",
@@ -1612,44 +1621,23 @@ export function authView(mode = "login", invite = null) {
         "<br><small>Bu e-posta kayıtlıysa mevcut hesap parolanızı kullanın.</small></div>"
       : field(
           "email",
-          register ? "E-posta adresi" : "Kullanıcı adı veya e-posta",
-          "",
-          register ? "email" : "text",
-          true,
-          'autocomplete="username" placeholder="ad@ofisiniz.com"',
-        )) +
-    (register
-      ? field(
-          "companyName",
-          "Ofis adı",
+          "Kullanıcı adı veya e-posta",
           "",
           "text",
           true,
-          'autocomplete="organization"',
-        )
-      : "") +
+          'autocomplete="username" placeholder="ad@ofisiniz.com"',
+        )) +
     '<label class="form-field" for="auth-password"><span>Parola</span><span class="password-wrap"><input class="control" id="auth-password" name="password" type="password" required ' +
     ' autocomplete="' +
-    (register ? "new-password" : "current-password") +
+    "current-password" +
     '" placeholder="' +
     "Parolanız" +
     '">' +
     iconBtn("eye", "Parolayı göster veya gizle", "toggle-password") +
     "</span>" +
     '</label><button class="btn primary" type="submit">' +
-    (accept
-      ? "Daveti kabul et"
-      : register
-        ? "Çalışma alanını oluştur"
-        : "Giriş yap") +
+    (accept ? "Daveti kabul et" : "Giriş yap") +
     "</button></form>" +
-    (!accept
-      ? '<p class="auth-switch">' +
-        (register
-          ? 'Zaten hesabınız var mı? <button data-action="auth-login">Giriş yapın</button>'
-          : 'Yeni bir ofis mi? <button data-action="auth-register">Hesap oluşturun</button>') +
-        "</p>"
-      : "") +
     '<div class="auth-trust">' +
     icon("shield") +
     "Size ve ekibinize özel çalışma alanı</div></section></main>"

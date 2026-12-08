@@ -1,5 +1,6 @@
 "use strict";
 const { sessionCookie } = require("./auth");
+const { isIP } = require("node:net");
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -53,7 +54,12 @@ function secureRequest(req, res) {
     const now = Date.now();
     for (const [key, item] of rateBuckets)
       if (item.until <= now) rateBuckets.delete(key);
-    const key = `${req.socket.remoteAddress}:${req.url.split("?")[0]}`;
+    const remote = req.socket.remoteAddress;
+    const proxyIP = req.headers["x-crm-client-ip"];
+    const ip = process.env.CRM_TRUST_LOCAL_PROXY === "1" &&
+      remote === "127.0.0.1" && typeof proxyIP === "string" && isIP(proxyIP)
+      ? proxyIP : remote;
+    const key = `${ip}:${req.url.split("?")[0]}`;
     const bucket = rateBuckets.get(key) || {
       count: 0,
       until: now + 15 * 60 * 1000,
@@ -117,6 +123,7 @@ const customerSchema = {
   preferredFloorTypes: "array",
 };
 const taskSchema = {
+  isPersonal: "boolean",
   assignedUserIds: "array",
   ...strings(
     "title type relatedPropertyId relatedCustomerId assignedToUserId dueDate notes",
@@ -256,24 +263,6 @@ function validateBody(body, pathname, method) {
       ...strings("name phone email city address taxNumber"),
       settings: "object",
     });
-  if (/^\/api\/(properties|customers)\/[^/]+\/share$/.test(pathname)) {
-    validateFields(body, {
-      ...strings("action targetType commissionSplit legalBasisNote"),
-      targetCompanyIds: "array",
-    });
-    if (!["share", "revoke"].includes(body.action))
-      fail("Geçersiz paylaşım işlemi.");
-    if (
-      body.targetType &&
-      !["all_members", "specific_companies"].includes(body.targetType)
-    )
-      fail("Geçersiz paylaşım hedefi.");
-    if (
-      body.targetType === "specific_companies" &&
-      !body.targetCompanyIds?.length
-    )
-      fail("Paylaşılacak şirketi seçin.");
-  }
   if (pathname === "/api/auth/switch-company")
     validateFields(body, strings("targetCompanyId"), ["targetCompanyId"]);
   if (/^\/api\/departments\/[^/]+\/assign$/.test(pathname))

@@ -21,7 +21,7 @@ async function handle(req, res, auth, db, pathname) {
     const body = await parseBody(req);
     validateFields(body, { recipientIds: "array", text: "string", requestId: "string" }, ["recipientIds", "text", "requestId"]);
     if (!body.text.trim() || !body.recipientIds.length) fail("Alıcı ve mesaj seçin.");
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       data.messages ||= [];
       if (data.messages.some(m => m.companyId === companyId && m.senderId === userId && m.requestId === body.requestId)) return;
       const recipients = [...new Set(body.recipientIds)];
@@ -31,18 +31,18 @@ async function handle(req, res, auth, db, pathname) {
         id: crypto.randomUUID(), companyId, senderId: userId, recipientId,
         text: body.text.trim(), requestId: body.requestId, createdAt, readAt: null,
       })));
-      save(data);
+      await save(data);
     });
     jsonResponse(res, 201, { success: true });
     return true;
   }
   const match = pathname.match(/^\/api\/messages\/([^/]+)\/read$/);
   if (match && req.method === "POST") {
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const message = (data.messages || []).find(m => m.id === match[1] && m.companyId === companyId && m.recipientId === userId && !m.recipientDeletedAt);
       if (!message) fail("Mesaj bulunamadı.", 404);
       message.readAt ||= new Date().toISOString();
-      save(data);
+      await save(data);
     });
     jsonResponse(res, 200, { success: true });
     return true;
@@ -50,13 +50,13 @@ async function handle(req, res, auth, db, pathname) {
   const deleteMatch = pathname.match(/^\/api\/messages\/([^/]+)$/);
   if (deleteMatch && req.method === "DELETE") {
     const sent = new URL(req.url, "http://localhost").searchParams.get("sent") === "true";
-    await withDBLock((data, save) => {
+    await withDBLock(async (data, save) => {
       const message = (data.messages || []).find(m => m.id === deleteMatch[1] && m.companyId === companyId &&
         (sent ? m.senderId === userId : m.recipientId === userId));
       if (!message) fail("Mesaj bulunamadı.", 404);
       const field = sent ? "senderDeletedAt" : "recipientDeletedAt";
       message[field] ||= new Date().toISOString();
-      save(data);
+      await save(data);
     });
     jsonResponse(res, 200, { success: true });
     return true;
@@ -64,6 +64,8 @@ async function handle(req, res, auth, db, pathname) {
   fail("İşlem desteklenmiyor.", 405);
 }
 function restrict(req, auth, pathname) {
+  // The followup endpoints enforce company membership and self-assignment.
+  if (/^\/api\/followups(?:\/[^/]+(?:\/(?:complete|read))?)?$/.test(pathname)) return;
   if (auth.membership.role === "department_user") {
     if (req.method === "GET" && /^\/api\/media\/[^/]+$/.test(pathname)) return;
     if (req.method === "POST" && pathname === "/api/media") return;

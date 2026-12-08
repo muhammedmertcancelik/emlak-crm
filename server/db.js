@@ -21,6 +21,9 @@ const DATA_FILE = process.env.CRM_DATA_FILE
 
 // Eşzamanlı yazma isteklerini sıraya dizen işlem kuyruğu (Mutex)
 let dbLockQueue = Promise.resolve();
+const postgres = process.env.DATABASE_URL
+  ? require("./postgres").openPostgres(process.env.DATABASE_URL)
+  : null;
 
 const coordinationName = "Genel Koordinasyon";
 function isCoordinationName(name) {
@@ -75,16 +78,15 @@ function readDB() {
         companyMemberships: [],
         invitations: [],
         properties: [],
+        janitors: [],
         customers: [],
         followUps: [],
-        propertyShares: [],
-        customerShares: [],
         auditLogs: [],
         subscriptions: [],
       };
     }
     const raw = fs.readFileSync(DATA_FILE, "utf8");
-    return ensureCoordinationDepartments(JSON.parse(raw));
+    return ensureCoordinationDepartments(removeRetiredNetwork(JSON.parse(raw)));
   } catch (err) {
     console.error("Veritabanı okuma hatası:", err);
     throw err;
@@ -92,6 +94,27 @@ function readDB() {
 }
 
 function writeDB(data) {
+  prepareWrite(data);
+  const dir = path.dirname(DATA_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+
+  const tempFilePath = `${DATA_FILE}.tmp.${Date.now()}.${crypto.randomBytes(4).toString("hex")}`;
+  const serialized = JSON.stringify(data, null, 2);
+
+  const fd = fs.openSync(tempFilePath, "w", 0o600);
+  try {
+    fs.writeSync(fd, serialized, 0, "utf8");
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  fs.renameSync(tempFilePath, DATA_FILE);
+  return true;
+}
+
+function prepareWrite(data) {
+  removeRetiredNetwork(data);
   ensureCoordinationDepartments(data);
   for (const member of data.companyMemberships || []) {
     if (
@@ -139,30 +162,23 @@ function writeDB(data) {
       )
       .map((member) => member.userId);
   }
-  const dir = path.dirname(DATA_FILE);
-  fs.mkdirSync(dir, { recursive: true });
+}
 
-  const tempFilePath = `${DATA_FILE}.tmp.${Date.now()}.${crypto.randomBytes(4).toString("hex")}`;
-  const serialized = JSON.stringify(data, null, 2);
+async function loadDB() {
+  return postgres
+    ? ensureCoordinationDepartments(removeRetiredNetwork(await postgres.read()))
+    : readDB();
+}
 
-  const fd = fs.openSync(tempFilePath, "w", 0o600);
-  try {
-    fs.writeSync(fd, serialized, 0, "utf8");
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-
-  fs.renameSync(tempFilePath, DATA_FILE);
-  return true;
+async function closeDB() {
+  if (postgres) await postgres.close();
 }
 
 /**
  * Eşzamanlı yarış durumlarını (Race Condition) önlemek için veritabanı işlemlerini kilit kuyruğunda çalıştırır.
  */
 function withDBLock(operationFn) {
-  const nextLock = dbLockQueue.then(async () => {
-    const db = readDB();
+  const run = (db, persist) => {
     const auth = require("./request-context").getStore()?.auth;
     const tracked = ["properties", "customers", "followUps", "sales"];
     const before = auth
@@ -209,10 +225,20 @@ function withDBLock(operationFn) {
           before[key] = current;
         }
       }
-      writeDB(newDb);
+      return persist(newDb);
     };
-    return await operationFn(db, save);
-  });
+    return operationFn(db, save);
+  };
+  if (postgres) {
+    return postgres.update((db, persist) => {
+      ensureCoordinationDepartments(removeRetiredNetwork(db));
+      return run(db, (data) => {
+        prepareWrite(data);
+        return persist(data);
+      });
+    });
+  }
+  const nextLock = dbLockQueue.then(() => run(readDB(), writeDB));
   dbLockQueue = nextLock.catch(() => {});
   return nextLock;
 }
@@ -222,121 +248,31 @@ function withDBLock(operationFn) {
 /**
  * Bir ilanın verilen şirkete ait olup olmadığını veya havuza paylaşılıp paylaşılmadığını doğrular.
  */
-function canAccessProperty(property, companyId, db) {
-  if (!property || !companyId) return false;
-  // 1. Şirketin kendi özel mülkü ise tam erişim
-  if (property.companyId === companyId) return true;
-
-  // 2. Arşivli mülkler dışarı paylaşılamaz
-  if (property.isArchived) return false;
-  if (property.shareStatus === "private") return false;
-
-  // 3. Ortak havuza açılmış mı?
-  if (property.shareStatus === "shared_pool") return true;
-
-  // 4. Belirli şirketlere özel paylaşılmış mı?
-  const shares = (db.propertyShares || []).filter(
-    (s) => s.propertyId === property.id && s.status === "active",
-  );
-  for (const s of shares) {
-    if (s.targetType === "all_members") return true;
-    if (
-      s.targetType === "specific_companies" &&
-      (s.targetCompanyIds || []).includes(companyId)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+function canAccessProperty(record, companyId) {
+  return Boolean(record && companyId && record.companyId === companyId);
 }
+const canAccessCustomer = canAccessProperty;
 
-/**
- * Bir müşterinin verilen şirkete ait olup olmadığını veya havuza paylaşılıp paylaşılmadığını doğrular.
- */
-function canAccessCustomer(customer, companyId, db) {
-  if (!customer || !companyId) return false;
-  // 1. Kendi şirketi
-  if (customer.companyId === companyId) return true;
-  if (customer.shareStatus === "private") return false;
-
-  // 2. Havuz paylaşımı
-  if (customer.shareStatus === "shared_pool") return true;
-
-  const shares = (db.customerShares || []).filter(
-    (s) => s.customerId === customer.id && s.status === "active",
-  );
-  for (const s of shares) {
-    if (s.targetType === "all_members") return true;
-    if (
-      s.targetType === "specific_companies" &&
-      (s.targetCompanyIds || []).includes(companyId)
-    ) {
-      return true;
+function removeRetiredNetwork(data) {
+  for (const key of ["networkKeys", "networkConnections", "networkPeers", "propertyShares", "customerShares"])
+    delete data[key];
+  for (const key of ["properties", "customers"])
+    for (const record of data[key] || []) {
+      delete record.shareStatus;
+      delete record.sharedAt;
     }
-  }
-
-  return false;
-}
-
-/**
- * KVKK Veri Minimizasyonu: Başka bir şirkete paylaşılan müşterinin
- * adını maskeler ("M*** E***"), telefon, e-posta ve özel notlarını gizler.
- */
-function maskCustomerForPool(customer, ownerCompany = null) {
-  if (!customer) return null;
-
-  // İsmi maskele: "Murat Erdem" -> "M**** E****"
-  const parts = (customer.name || "Müşteri").split(" ").filter(Boolean);
-  const maskedName = parts
-    .map((p) => p.charAt(0) + "*".repeat(Math.max(1, p.length - 1)))
-    .join(" ");
-
-  return {
-    id: customer.id,
-    companyId: customer.companyId,
-    name: maskedName,
-    phone: null, // Asla paylaşılmaz
-    email: null, // Asla paylaşılmaz
-    notes: null, // Gizli iç notlar paylaşılmaz
-    isSharedPool: true,
-    shareStatus: customer.shareStatus,
-    customerClass: customer.customerClass,
-    status: customer.status,
-    totalBudget: customer.totalBudget,
-    downPayment: customer.downPayment,
-    usesCredit: customer.usesCredit,
-    purchaseTimeline: customer.purchaseTimeline,
-    preferredCity: customer.preferredCity || "",
-    preferredDistricts: customer.preferredDistricts || [],
-    preferredNeighborhoods: customer.preferredNeighborhoods || [],
-    preferredRooms: customer.preferredRooms || [],
-    preferredFloorTypes: customer.preferredFloorTypes || [],
-    minNetArea: customer.minNetArea,
-    maxBuildingAge: customer.maxBuildingAge,
-    maxMonthlyDues: customer.maxMonthlyDues,
-    requiresSite: customer.requiresSite,
-    requiresParking: customer.requiresParking,
-    purpose: customer.purpose,
-    ownerCompany: ownerCompany
-      ? {
-          id: ownerCompany.id,
-          name: ownerCompany.name,
-          phone: ownerCompany.phone,
-          city: ownerCompany.city,
-        }
-      : null,
-    createdAt: customer.createdAt,
-  };
+  return data;
 }
 
 module.exports = {
   isCoordinationName,
   DATA_FILE,
   readDB,
+  loadDB,
+  closeDB,
   writeDB,
   withDBLock,
   canAccessProperty,
   canAccessCustomer,
-  maskCustomerForPool,
+  removeRetiredNetwork,
 };

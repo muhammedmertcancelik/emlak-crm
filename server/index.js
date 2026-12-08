@@ -13,12 +13,11 @@ const crypto = require("crypto");
 
 const {
   isCoordinationName,
-  readDB,
-  writeDB,
+  loadDB,
+  closeDB,
   withDBLock,
   canAccessProperty,
   canAccessCustomer,
-  maskCustomerForPool,
 } = require("./db");
 
 const {
@@ -43,8 +42,9 @@ const {
   taskSchema,
 } = require("./security");
 const operations = require("./operations");
-const { responsibleUserId, canEditRecord } = require("./record-access");
+const { canEditRecord } = require("./record-access");
 const { customerLeadSource } = require("./customer-source");
+const { validateProductionConfig, installGracefulShutdown } = require("./runtime");
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 
@@ -440,7 +440,7 @@ function evaluateMatch(customer, property, isOwnerCompany = true) {
   }
 
   return {
-    score: eliminated ? 0 : score,
+    score,
     verdict,
     reasons,
   };
@@ -481,14 +481,17 @@ async function handleRequest(req, res) {
 
   // ─── API ENDPOINT'LERİ ─────────────────────────────────────
   if (pathname.startsWith("/api/")) {
-    if (pathname === "/api/federation/exchange")
-      return require("./network").exchange(req, res);
-    const db = readDB();
-
-    if (pathname === "/api/health" && req.method === "GET")
-      return jsonResponse(res, 200, { status: "ok" });
+    if (pathname === "/api/health" && req.method === "GET") {
+      try {
+        await loadDB();
+        return jsonResponse(res, 200, { status: "ok" });
+      } catch {
+        return jsonResponse(res, 503, { status: "unavailable" });
+      }
+    }
+    const db = await loadDB();
     if (pathname === "/api/auth/logout" && req.method === "POST") {
-      revokeSession(req);
+      await revokeSession(req);
       res.setHeader("Set-Cookie", sessionCookie());
       return jsonResponse(res, 200, { success: true });
     }
@@ -496,6 +499,9 @@ async function handleRequest(req, res) {
 
     // POST /api/auth/register (Yeni Şirket ve Sahip Hesabı Açılışı)
     if (pathname === "/api/auth/register" && req.method === "POST") {
+      if (process.env.NODE_ENV !== "test" || req.socket.remoteAddress !== "127.0.0.1") {
+        return jsonResponse(res, 403, { error: "Açık kayıt kapalı. Hesap için ofis yöneticinize başvurun." });
+      }
       const body = await parseBody(req);
       const { email, password, fullName, phone, companyName, city } = body;
 
@@ -589,9 +595,9 @@ async function handleRequest(req, res) {
         lockedDb.users.unshift(newUser);
         lockedDb.companyMemberships.unshift(newMembership);
 
-        save(lockedDb);
+        await save(lockedDb);
 
-        const token = createToken({ userId, companyId, role: "owner" });
+        const token = createToken({ userId, companyId, role: "owner" }, 0);
         return jsonResponse(res, 201, {
           success: true,
           token,
@@ -659,7 +665,7 @@ async function handleRequest(req, res) {
         userId: user.id,
         companyId: company ? company.id : null,
         role: activeMembership ? activeMembership.role : null,
-      });
+      }, user.authVersion || 0);
 
       return jsonResponse(res, 200, {
         token,
@@ -763,7 +769,7 @@ async function handleRequest(req, res) {
         userId: auth.user.id,
         companyId: targetCompanyId,
         role: targetMembership.role,
-      });
+      }, auth.authVersion);
 
       return jsonResponse(res, 200, {
         token: newToken,
@@ -802,11 +808,11 @@ async function handleRequest(req, res) {
         u.authVersion = (u.authVersion || 0) + 1;
         u.mustChangePassword = false;
         u.updatedAt = new Date().toISOString();
-        save(lockedDb);
+        await save(lockedDb);
 
         return jsonResponse(res, 200, {
           success: true,
-          token: createToken({ userId: u.id, companyId: auth.companyId }),
+          token: createToken({ userId: u.id, companyId: auth.companyId }, u.authVersion || 0),
           message: "Parolanız güncellendi; diğer oturumlar kapatıldı.",
         });
       });
@@ -976,7 +982,7 @@ async function handleRequest(req, res) {
         lockedDb.companyMemberships = lockedDb.companyMemberships || [];
         lockedDb.companyMemberships.unshift(membership);
 
-        save(lockedDb);
+        await save(lockedDb);
 
         const company = (lockedDb.companies || []).find(
           (c) => c.id === inv.companyId,
@@ -985,7 +991,7 @@ async function handleRequest(req, res) {
           userId: user.id,
           companyId: inv.companyId,
           role: membership.role,
-        });
+        }, user.authVersion || 0);
 
         return jsonResponse(res, 200, {
           success: true,
@@ -1068,7 +1074,7 @@ async function handleRequest(req, res) {
           comp.settings = { ...comp.settings, ...body.settings };
         comp.updatedAt = new Date().toISOString();
 
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, comp);
       });
     }
@@ -1147,7 +1153,7 @@ async function handleRequest(req, res) {
       return withDBLock(async (lockedDb, save) => {
         lockedDb.invitations = lockedDb.invitations || [];
         lockedDb.invitations.unshift(newInvitation);
-        save(lockedDb);
+        await save(lockedDb);
 
         return jsonResponse(res, 201, {
           success: true,
@@ -1195,7 +1201,7 @@ async function handleRequest(req, res) {
         );
         if (!inv) return jsonResponse(res, 404, { error: "Davet bulunamadı." });
         inv.status = "revoked";
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Davet iptal edildi.",
@@ -1332,7 +1338,7 @@ async function handleRequest(req, res) {
           });
         }
 
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 201, {
           success: true,
           message: "Departman başarıyla oluşturuldu.",
@@ -1407,7 +1413,7 @@ async function handleRequest(req, res) {
         }
 
         dept.updatedAt = new Date().toISOString();
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Departman ayarları güncellendi.",
@@ -1448,7 +1454,7 @@ async function handleRequest(req, res) {
           }
         });
 
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Departman başarıyla silindi.",
@@ -1510,7 +1516,7 @@ async function handleRequest(req, res) {
         });
 
         dept.updatedAt = new Date().toISOString();
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Danışmanlar departmana başarıyla atandı.",
@@ -1563,7 +1569,7 @@ async function handleRequest(req, res) {
           }
         });
 
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Çalışan departmanı güncellendi.",
@@ -1670,33 +1676,6 @@ async function handleRequest(req, res) {
         (f) => !f.isCompleted && f.dueDate && f.dueDate.slice(0, 10) < todayStr,
       );
 
-      // Havuzdaki kendi paylaşımlarımız
-      const mySharedPropsCount = ownProps.filter(
-        (p) => p.shareStatus === "shared_pool",
-      ).length;
-      const mySharedCustsCount = ownCusts.filter(
-        (c) => c.shareStatus === "shared_pool",
-      ).length;
-      const myOwnSharedPropsCount = myProps.filter(
-        (p) => p.shareStatus === "shared_pool",
-      ).length;
-      const myOwnSharedCustsCount = myCusts.filter(
-        (c) => c.shareStatus === "shared_pool",
-      ).length;
-
-      // Ortak havuz sayıları
-      const poolPropsCount = (db.properties || []).filter(
-        (p) =>
-          p.companyId !== currentCompanyId &&
-          !p.isArchived &&
-          canAccessProperty(p, currentCompanyId, db),
-      ).length;
-      const poolCustsCount = (db.customers || []).filter(
-        (c) =>
-          c.companyId !== currentCompanyId &&
-          canAccessCustomer(c, currentCompanyId, db),
-      ).length;
-
       const statusCounts = {};
       ownProps.forEach((p) => {
         statusCounts[p.status] = (statusCounts[p.status] || 0) + 1;
@@ -1734,17 +1713,11 @@ async function handleRequest(req, res) {
         customerClassCounts,
         customerPipelineCounts,
         readinessAvg,
-        poolPropertiesCount: poolPropsCount,
-        poolCustomersCount: poolCustsCount,
         myPropertiesCount: myProps.length,
         myCustomersCount: myCusts.length,
         myTodayFollowUpsCount: myTodayTasks.length,
         myPendingFollowUpsCount: myPendingTasks.length,
         myOverdueTasksCount: myOverdueTasks.length,
-        mySharedPropsCount,
-        mySharedCustsCount,
-        myOwnSharedPropsCount,
-        myOwnSharedCustsCount,
         currentRole,
         isOwnerOrAdmin,
         statusCounts,
@@ -1758,30 +1731,8 @@ async function handleRequest(req, res) {
     // ─── İLANLAR (PROPERTIES) ──────────────────────────────────
     if (pathname === "/api/properties") {
       if (req.method === "GET") {
-        const scope = query.scope || "mine"; // 'mine' | 'pool' | 'all' | 'my_pool'
-        let list = (db.properties || []).filter((p) => {
-          if (scope === "pool") {
-            return (
-              p.companyId !== currentCompanyId &&
-              canAccessProperty(p, currentCompanyId, db)
-            );
-          }
-          if (scope === "my_pool") {
-            // Şirketin B2B ortak havuza açtığı aktif ilanlar
-            return (
-              p.companyId === currentCompanyId &&
-              p.shareStatus === "shared_pool"
-            );
-          }
-          if (scope === "all") {
-            return (
-              p.companyId === currentCompanyId ||
-              canAccessProperty(p, currentCompanyId, db)
-            );
-          }
-          // Varsayılan: sadece kendi şirketimin ilanları
-          return p.companyId === currentCompanyId;
-        });
+        if (["pool", "my_pool"].includes(query.scope)) return jsonResponse(res, 404, { error: "Ortak ağ kullanıma kapalı." });
+        let list = (db.properties || []).filter(p => p.companyId === currentCompanyId);
 
         // Arşiv filtresi
         if (query.includeArchived !== "true") {
@@ -1887,7 +1838,7 @@ async function handleRequest(req, res) {
             isOwnListing: isOwn,
             createdByName: creatorUser ? creatorUser.fullName : null,
             assignedToUserName:
-              db.users.find((u) => u.id === responsibleUserId(p))?.fullName || null,
+              db.users.find((u) => u.id === p.assignedToUserId)?.fullName || null,
             departmentId: dept ? dept.id : null,
             departmentName: dept ? dept.name : null,
             departmentIcon: dept ? dept.icon : null,
@@ -1933,8 +1884,7 @@ async function handleRequest(req, res) {
             id: "prop-" + crypto.randomUUID(),
             companyId: currentCompanyId,
             createdById: currentUserId,
-            assignedToUserId: body.assignedToUserId || currentUserId,
-            shareStatus: "private", // Varsayılan olarak her yeni ilan ÖZEL
+            assignedToUserId: body.assignedToUserId || null,
             title: body.title || "Başlıksız İlan",
             description: body.description || "",
             type: body.type || "daire",
@@ -2026,7 +1976,7 @@ async function handleRequest(req, res) {
 
           lockedDb.properties = lockedDb.properties || [];
           lockedDb.properties.unshift(newProperty);
-          save(lockedDb);
+          await save(lockedDb);
 
           return jsonResponse(res, 201, newProperty);
         });
@@ -2057,7 +2007,7 @@ async function handleRequest(req, res) {
         return jsonResponse(res, 200, {
           ...publicProperty(targetProperty, currentCompanyId),
           assignedToUserName:
-            db.users.find((u) => u.id === responsibleUserId(targetProperty))?.fullName || null,
+            db.users.find((u) => u.id === targetProperty.assignedToUserId)?.fullName || null,
           isOwnListing: isOwn,
           createdByName: creatorUser ? creatorUser.fullName : null,
           isCreatedByMe:
@@ -2147,7 +2097,7 @@ async function handleRequest(req, res) {
             createdById: targetProperty.createdById,
             updatedAt: new Date().toISOString(),
           };
-          save(lockedDb);
+          await save(lockedDb);
           return jsonResponse(res, 200, lockedDb.properties[idx]);
         });
       }
@@ -2164,10 +2114,7 @@ async function handleRequest(req, res) {
               f.relatedPropertyId = null;
             });
           // İlgili paylaşımları da temizle
-          lockedDb.propertyShares = (lockedDb.propertyShares || []).filter(
-            (s) => s.propertyId !== id,
-          );
-          save(lockedDb);
+          await save(lockedDb);
           return jsonResponse(res, 200, {
             success: true,
             message: "İlan silindi",
@@ -2176,100 +2123,6 @@ async function handleRequest(req, res) {
       }
     }
 
-    // POST /api/properties/:id/share (İlan Paylaşımını Yönet: Aç / Kapat)
-    const propShareMatch = pathname.match(
-      /^\/api\/properties\/([^\/]+)\/share$/,
-    );
-    if (propShareMatch && req.method === "POST") {
-      const id = propShareMatch[1];
-      const prop = (db.properties || []).find((p) => p.id === id);
-      if (!prop || prop.companyId !== currentCompanyId) {
-        return jsonResponse(res, 404, {
-          error: "İlan bulunamadı veya yetkiniz yok.",
-        });
-      }
-
-      if (!isOwnerOrAdmin && !auth.membership?.permissions?.canShareToPool) {
-        return jsonResponse(res, 403, {
-          error:
-            "B2B Ortak Havuzda ilan paylaşma yetkisi yalnızca Şirket Sahibi ve Yöneticilere aittir.",
-        });
-      }
-
-      const body = await parseBody(req);
-      const { action, targetType, commissionSplit, targetCompanyIds } = body; // action: 'share' | 'revoke'
-
-      return withDBLock(async (lockedDb, save) => {
-        const p = (lockedDb.properties || []).find((item) => item.id === id);
-        lockedDb.propertyShares = lockedDb.propertyShares || [];
-
-        if (action === "revoke") {
-          p.shareStatus = "private";
-          // Aktif paylaşımları iptal et
-          lockedDb.propertyShares.forEach((s) => {
-            if (s.propertyId === id && s.status === "active") {
-              s.status = "revoked";
-              s.revokedAt = new Date().toISOString();
-              s.revokedByUserId = currentUserId;
-            }
-          });
-          save(lockedDb);
-          return jsonResponse(res, 200, {
-            success: true,
-            shareStatus: "private",
-            message: "Paylaşım iptal edildi.",
-          });
-        }
-
-        // action === 'share'
-        if (p.isArchived)
-          return jsonResponse(res, 400, {
-            error: "Arşivlenen portföy paylaşılamaz.",
-          });
-        lockedDb.propertyShares
-          .filter((s) => s.propertyId === id && s.status === "active")
-          .forEach((s) => {
-            s.status = "revoked";
-            s.revokedAt = new Date().toISOString();
-          });
-        p.shareStatus =
-          targetType === "specific_companies"
-            ? "shared_specific"
-            : "shared_pool";
-        const newShare = {
-          id: `prop-share-${crypto.randomUUID()}`,
-          propertyId: id,
-          ownerCompanyId: currentCompanyId,
-          createdById: currentUserId,
-          targetType:
-            targetType === "specific_companies"
-              ? "specific_companies"
-              : "all_members",
-          targetCompanyIds: Array.isArray(targetCompanyIds)
-            ? targetCompanyIds
-            : [],
-          permissions: {
-            canView: true,
-            canContact: true,
-            commissionSplit: commissionSplit || "50-50",
-          },
-          status: "active",
-          createdAt: new Date().toISOString(),
-        };
-
-        lockedDb.propertyShares.unshift(newShare);
-        save(lockedDb);
-
-        return jsonResponse(res, 200, {
-          success: true,
-          shareStatus: p.shareStatus,
-          share: newShare,
-          message: "İlan ortak havuza başarıyla açıldı.",
-        });
-      });
-    }
-
-    // POST /api/properties/:id/toggle-favorite
     const favMatch = pathname.match(
       /^\/api\/properties\/([^\/]+)\/toggle-favorite$/,
     );
@@ -2287,7 +2140,7 @@ async function handleRequest(req, res) {
         }
         prop.isFavorite = !prop.isFavorite;
         prop.updatedAt = new Date().toISOString();
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, { isFavorite: prop.isFavorite });
       });
     }
@@ -2315,16 +2168,8 @@ async function handleRequest(req, res) {
           prop.previousStatus = prop.status;
           prop.status = "arsiv";
         } else prop.status = prop.previousStatus || "satilik";
-        if (prop.isArchived) {
-          prop.shareStatus = "private";
-          (lockedDb.propertyShares || [])
-            .filter((s) => s.propertyId === id)
-            .forEach((s) => {
-              s.status = "revoked";
-            });
-        } // Arşivlenen ilan havuzdan düşer
         prop.updatedAt = new Date().toISOString();
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           isArchived: prop.isArchived,
           status: prop.status,
@@ -2335,63 +2180,9 @@ async function handleRequest(req, res) {
     // ─── MÜŞTERİLER (CUSTOMERS) ────────────────────────────────
     if (pathname === "/api/customers") {
       if (req.method === "GET") {
-        const scope = query.scope || "mine"; // 'mine' | 'pool' | 'all' | 'my_pool'
-
+        if (["pool", "my_pool"].includes(query.scope)) return jsonResponse(res, 404, { error: "Ortak ağ kullanıma kapalı." });
         let list = [];
-        if (scope === "pool") {
-          // Ortak havuz: Yalnızca başka şirketlerin paylaştığı müşteriler (KVKK Maskeli)
-          const poolCustomers = (db.customers || []).filter(
-            (c) =>
-              c.companyId !== currentCompanyId &&
-              canAccessCustomer(c, currentCompanyId, db),
-          );
-          list = poolCustomers.map((c) => {
-            const ownerComp = (db.companies || []).find(
-              (comp) => comp.id === c.companyId,
-            );
-            return maskCustomerForPool(c, ownerComp);
-          });
-        } else if (scope === "my_pool") {
-          // Şirketin / Danışmanın ortak havuza açtığı müşteriler
-          let mySharedCusts = (db.customers || []).filter(
-            (c) =>
-              c.companyId === currentCompanyId &&
-              c.shareStatus === "shared_pool",
-          );
-          if (query.onlyMine === "true") {
-            mySharedCusts = mySharedCusts.filter(
-              (c) => (c.assignedToUserId || c.createdById) === currentUserId,
-            );
-          }
-          list = mySharedCusts.map((c) => {
-            const creatorUser = (db.users || []).find(
-              (u) => u.id === c.createdById,
-            );
-            const creatorMem = (db.companyMemberships || []).find(
-              (m) => m.companyId === c.companyId && m.userId === c.createdById,
-            );
-            const dept =
-              creatorMem && creatorMem.departmentId
-                ? (db.departments || []).find(
-                    (d) => d.id === creatorMem.departmentId,
-                  )
-                : null;
-            return {
-              ...c,
-              isOwnCustomer: true,
-              createdByName: creatorUser ? creatorUser.fullName : null,
-              departmentId: dept ? dept.id : null,
-              departmentName: dept ? dept.name : null,
-              departmentIcon: dept ? dept.icon : null,
-              departmentColor: dept ? dept.color : null,
-              isCreatedByMe:
-                (c.assignedToUserId || c.createdById) === currentUserId,
-              canEditOrDelete:
-                isOwnerOrAdmin ||
-                (c.assignedToUserId || c.createdById) === currentUserId,
-            };
-          });
-        } else {
+        {
           // 'mine': Sadece kendi şirketimin müşterileri (Tam verili)
           let ownCustomers = (db.customers || []).filter(
             (c) => c.companyId === currentCompanyId,
@@ -2498,8 +2289,7 @@ async function handleRequest(req, res) {
             id: "cust-" + crypto.randomUUID(),
             companyId: currentCompanyId,
             createdById: currentUserId,
-            assignedToUserId: body.assignedToUserId || currentUserId,
-            shareStatus: "private", // Varsayılan olarak her yeni müşteri ÖZEL
+            assignedToUserId: body.assignedToUserId || null,
             name: body.name || "İsimsiz Müşteri",
             phone: body.phone || "",
             email: body.email || "",
@@ -2577,7 +2367,7 @@ async function handleRequest(req, res) {
 
           lockedDb.customers = lockedDb.customers || [];
           lockedDb.customers.unshift(newCustomer);
-          save(lockedDb);
+          await save(lockedDb);
 
           return jsonResponse(res, 201, newCustomer);
         });
@@ -2599,16 +2389,6 @@ async function handleRequest(req, res) {
             ...targetCustomer,
             isOwnCustomer: true,
           });
-        }
-        if (canAccessCustomer(targetCustomer, currentCompanyId, db)) {
-          const ownerComp = (db.companies || []).find(
-            (comp) => comp.id === targetCustomer.companyId,
-          );
-          return jsonResponse(
-            res,
-            200,
-            maskCustomerForPool(targetCustomer, ownerComp),
-          );
         }
         return jsonResponse(res, 404, { error: "Müşteri bulunamadı" });
       }
@@ -2675,7 +2455,7 @@ async function handleRequest(req, res) {
             createdById: targetCustomer.createdById,
             updatedAt: new Date().toISOString(),
           };
-          save(lockedDb);
+          await save(lockedDb);
           return jsonResponse(res, 200, lockedDb.customers[idx]);
         });
       }
@@ -2691,95 +2471,13 @@ async function handleRequest(req, res) {
             .forEach((f) => {
               f.relatedCustomerId = null;
             });
-          lockedDb.customerShares = (lockedDb.customerShares || []).filter(
-            (s) => s.customerId !== id,
-          );
-          save(lockedDb);
+          await save(lockedDb);
           return jsonResponse(res, 200, {
             success: true,
             message: "Müşteri silindi",
           });
         });
       }
-    }
-
-    // POST /api/customers/:id/share (Müşteri Kriterlerini Havuzda Paylaş / İptal Et)
-    const custShareMatch = pathname.match(
-      /^\/api\/customers\/([^\/]+)\/share$/,
-    );
-    if (custShareMatch && req.method === "POST") {
-      const id = custShareMatch[1];
-      const cust = (db.customers || []).find((c) => c.id === id);
-      if (!cust || cust.companyId !== currentCompanyId) {
-        return jsonResponse(res, 404, {
-          error: "Müşteri bulunamadı veya yetkiniz yok.",
-        });
-      }
-
-      if (!isOwnerOrAdmin && !auth.membership?.permissions?.canShareToPool) {
-        return jsonResponse(res, 403, {
-          error:
-            "B2B Ortak Havuzda müşteri paylaşma yetkisi yalnızca Şirket Sahibi ve Yöneticilere aittir.",
-        });
-      }
-
-      const body = await parseBody(req);
-      const { action, legalBasisNote } = body;
-      if (action !== "revoke" && (!cust.kvkkConsent || !legalBasisNote?.trim()))
-        return jsonResponse(res, 400, {
-          error: "Paylaşım için kayıtlı onay ve hukuki dayanak gerekli.",
-        }); // action: 'share' | 'revoke'
-
-      return withDBLock(async (lockedDb, save) => {
-        const c = (lockedDb.customers || []).find((item) => item.id === id);
-        lockedDb.customerShares = lockedDb.customerShares || [];
-
-        if (action === "revoke") {
-          c.shareStatus = "private";
-          lockedDb.customerShares.forEach((s) => {
-            if (s.customerId === id && s.status === "active") {
-              s.status = "revoked";
-              s.revokedAt = new Date().toISOString();
-            }
-          });
-          save(lockedDb);
-          return jsonResponse(res, 200, {
-            success: true,
-            shareStatus: "private",
-            message: "Müşteri paylaşımı iptal edildi.",
-          });
-        }
-
-        lockedDb.customerShares
-          .filter((s) => s.customerId === id && s.status === "active")
-          .forEach((s) => {
-            s.status = "revoked";
-          });
-        c.shareStatus = "shared_pool";
-        const newShare = {
-          id: `cust-share-${crypto.randomUUID()}`,
-          customerId: id,
-          ownerCompanyId: currentCompanyId,
-          createdById: currentUserId,
-          targetType: "all_members",
-          legalBasis:
-            legalBasisNote ||
-            "KVKK Açık Rıza ve Hizmet Sözleşmesi Gereği İzinli Talep Eşleştirme",
-          status: "active",
-          createdAt: new Date().toISOString(),
-        };
-
-        lockedDb.customerShares.unshift(newShare);
-        save(lockedDb);
-
-        return jsonResponse(res, 200, {
-          success: true,
-          shareStatus: "shared_pool",
-          share: newShare,
-          message:
-            "Müşteri talep kriterleri (kişisel veriler gizlenerek) ortak havuza açıldı.",
-        });
-      });
     }
 
     // ─── TAKİP & AJANDA (FOLLOW-UPS) ───────────────────────────
@@ -2827,6 +2525,7 @@ async function handleRequest(req, res) {
 
       if (req.method === "POST") {
         const body = await parseBody(req);
+        if (!isOwnerOrAdmin && body.isPersonal !== true) return jsonResponse(res, 403, { error: "Görev atama yalnızca sistem yöneticisine açıktır. Kişisel iş ekleyebilirsiniz." });
         return withDBLock(async (lockedDb, save) => {
           const newFollowUp = {
             id: "task-" + crypto.randomUUID(),
@@ -2834,6 +2533,7 @@ async function handleRequest(req, res) {
             readAt: null,
             companyId: currentCompanyId,
             assignedToUserId: body.assignedToUserId || currentUserId,
+            isPersonal: body.isPersonal === true,
             title: body.title || "Takip Görevi",
             type: body.type || "yapilacak",
             relatedPropertyId: body.relatedPropertyId || null,
@@ -2846,7 +2546,7 @@ async function handleRequest(req, res) {
           };
 
           lockedDb.followUps = lockedDb.followUps || [];
-          const recipients = [...new Set(body.assignedUserIds || [body.assignedToUserId || currentUserId])];
+          const recipients = body.isPersonal ? [currentUserId] : [...new Set(body.assignedUserIds || [body.assignedToUserId || currentUserId])];
           if (!recipients.length || recipients.some(userId =>
             typeof userId !== "string" ||
             (!isOwnerOrAdmin && userId !== currentUserId) ||
@@ -2858,7 +2558,7 @@ async function handleRequest(req, res) {
             assignedToUserId: userId,
           }));
           lockedDb.followUps.unshift(...tasks);
-          save(lockedDb);
+          await save(lockedDb);
 
           return jsonResponse(res, 201, tasks[0]);
         });
@@ -2883,7 +2583,7 @@ async function handleRequest(req, res) {
         if (fu.assignedToUserId === currentUserId)
           fu.readAt ||= new Date().toISOString();
         fu.completedAt = fu.isCompleted ? new Date().toISOString() : null;
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, fu);
       });
     }
@@ -2909,9 +2609,10 @@ async function handleRequest(req, res) {
           return jsonResponse(res, 403, {
             error: "Yalnızca size atanan görevi düzenleyebilirsiniz.",
           });
+        if (!isOwnerOrAdmin && (!task.isPersonal || body.isPersonal === false)) return jsonResponse(res, 403, { error: "Yalnızca kişisel notunuzu düzenleyebilirsiniz." });
         Object.assign(task, body, { updatedAt: new Date().toISOString() });
         task.readAt = null;
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, task);
       });
     }
@@ -2931,7 +2632,7 @@ async function handleRequest(req, res) {
             error: "Yalnızca size atanan görevi silebilirsiniz.",
           });
         lockedDb.followUps.splice(idx, 1);
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
           message: "Görev silindi",
@@ -2986,7 +2687,7 @@ async function handleRequest(req, res) {
             data:
               customer.companyId === currentCompanyId
                 ? customer
-                : maskCustomerForPool(customer),
+                : null,
           },
           matches,
         });
@@ -3012,7 +2713,7 @@ async function handleRequest(req, res) {
           const matchResult = evaluateMatch(c, property, isOwn);
           return {
             ...matchResult,
-            customer: isOwn ? c : maskCustomerForPool(c, ownerComp),
+            customer: c,
           };
         });
 
@@ -3157,7 +2858,6 @@ async function handleRequest(req, res) {
               companyId: currentCompanyId,
               createdById: currentUserId,
               assignedToUserId: currentUserId,
-              shareStatus: "private",
               isArchived: Boolean(record.isArchived),
               isCompleted: Boolean(record.isCompleted),
               createdAt: record.createdAt || now,
@@ -3174,7 +2874,7 @@ async function handleRequest(req, res) {
             relatedCustomerId: maps.customers.get(f.relatedCustomerId) || null,
           }),
         );
-        const backupDir = path.join(
+        const backupDir = process.env.CRM_BACKUP_DIR || path.join(
           path.dirname(require("./db").DATA_FILE),
           "backups",
         );
@@ -3192,16 +2892,10 @@ async function handleRequest(req, res) {
           lockedDb[key] = (lockedDb[key] || [])
             .filter((r) => r.companyId !== currentCompanyId)
             .concat(records);
-        lockedDb.propertyShares = (lockedDb.propertyShares || []).filter(
-          (r) => r.ownerCompanyId !== currentCompanyId,
-        );
-        lockedDb.customerShares = (lockedDb.customerShares || []).filter(
-          (r) => r.ownerCompanyId !== currentCompanyId,
-        );
-        save(lockedDb);
+        await save(lockedDb);
         return jsonResponse(res, 200, {
           success: true,
-          message: "Yedek geri yüklendi. Ortak ağ paylaşımları kapatıldı.",
+          message: "Yedek geri yüklendi.",
         });
       });
     }
@@ -3252,7 +2946,18 @@ const server = http.createServer((req, res) => {
 });
 server.requestTimeout = 30000;
 server.headersTimeout = 15000;
-server.listen(PORT, process.env.HOST || "127.0.0.1", () => {
-  console.log("Payidar CRM hazır: http://localhost:" + server.address().port);
+validateProductionConfig();
+const listenHost = process.env.HOST || "127.0.0.1";
+async function start() {
+  if (process.env.DATABASE_URL) await loadDB();
+  server.listen(PORT, listenHost, () => {
+    console.log("Payidar CRM hazır: http://localhost:" + server.address().port);
+  });
+  installGracefulShutdown(server, closeDB);
+}
+start().catch(async (error) => {
+  console.error("CRM başlatılamadı:", error.code || error.message);
+  await closeDB();
+  process.exitCode = 1;
 });
 module.exports = server;

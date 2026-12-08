@@ -144,27 +144,12 @@ async function runSecurityTestSuite() {
     recordTest(
       'TEST 3: Ortak Havuz Paylaşımı ve Anında İptal (Instant Revocation)',
       'İlan önce shared_pool yapıldı, ardından private statüsüne çekilip erişim doğrulandı.',
-      'Paylaşım açıkken erişim true, iptal edildikten sonra anında false olmalı',
+      'Eski paylaşım alanları başka ofise erişim açmamalı',
       `Paylaşım açıkken: ${bCanAccessSharedProp}, İptal sonrası: ${bCanAccessAfterRevoke}`,
-      bCanAccessSharedProp === true && bCanAccessAfterRevoke === false
+      bCanAccessSharedProp === false && bCanAccessAfterRevoke === false
     );
 
-    // TEST 4: KVKK Veri Minimizasyonu ve Müşteri Maskeleme
-    const ownerCompany = currentDB.companies.find(c => c.id === compAId);
-    const maskedCustomer = maskCustomerForPool(custA, ownerCompany);
-    const isPhoneHidden = maskedCustomer.phone === null;
-    const isEmailHidden = maskedCustomer.email === null;
-    const isNotesHidden = maskedCustomer.notes === null;
-    const isNameMasked = maskedCustomer.name.includes('*');
-
-    recordTest(
-      'TEST 4: KVKK Müşteri Maskeleme & Veri Minimizasyonu',
-      'maskCustomerForPool fonksiyonunun çıktısı incelendi; telefon, e-posta ve özel notların gizlendiği doğrulandı.',
-      'phone=null, email=null, notes=null ve ad maskelenmiş (M**** E****) olmalı',
-      `Telefon: ${maskedCustomer.phone}, E-posta: ${maskedCustomer.email}, Not: ${maskedCustomer.notes}, Maskeli Ad: ${maskedCustomer.name}`,
-      isPhoneHidden && isEmailHidden && isNotesHidden && isNameMasked
-    );
-
+    if ('propertyShares' in currentDB || 'customerShares' in currentDB) throw new Error('Retired network data retained');
     // TEST 5: Çalışan Davet Sistemi, Tek Kullanımlılık ve Rol Sınırı
     const inviteToken = crypto.randomBytes(32).toString('hex');
     const inviteTokenHash = crypto.createHash('sha256').update(inviteToken).digest('hex');

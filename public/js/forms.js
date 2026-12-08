@@ -19,6 +19,37 @@ import {
 } from "./core.js";
 let activeForm = null,
   returnFocus = null;
+export function parseMoney(value) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+(?:\.\d{3})*(?:,\d{1,2})?$/.test(text))
+    throw new Error("Fiyatı 5.000.000 veya 5.000.000,50 biçiminde girin.");
+  return Number(text.replaceAll(".", "").replace(",", "."));
+}
+const sourceName = (value) =>
+  value === "emlak"
+    ? "Ofis (Emlak)"
+    : state.members.find((m) => m.userId === value || m.fullName === value)
+        ?.fullName || "Hak sahibi seçilmedi";
+if (typeof document !== "undefined")
+  document.addEventListener("input", (event) => {
+    const input = event.target;
+    if (!input.matches("[data-money]")) return;
+    const caret = input.selectionStart;
+    const before = input.value.slice(0, caret).replaceAll(".", "").length;
+    const raw = input.value.replaceAll(".", "");
+    if (!/^\d*(,\d{0,2})?$/.test(raw)) return;
+    const [whole, decimal] = raw.split(",");
+    input.value =
+      whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".") +
+      (decimal === undefined ? "" : "," + decimal);
+    let count = 0,
+      position = 0;
+    while (position < input.value.length && count < before) {
+      if (input.value[position] !== ".") count++;
+      position++;
+    }
+    input.setSelectionRange(position, position);
+  });
 const dialog = () => document.getElementById("dialog");
 export function closeDialog() {
   dialog().close();
@@ -26,8 +57,9 @@ export function closeDialog() {
   returnFocus?.focus();
 }
 export function showDialog(title, body, description = "", footer = "") {
-  returnFocus = document.activeElement;
+  if (!dialog().open) returnFocus = document.activeElement;
   const d = dialog();
+  delete d.dataset.gallery;
   activeForm = null;
   d.innerHTML =
     '<div class="dialog-head"><div><h2 id="dialog-title">' +
@@ -90,7 +122,7 @@ const kinds = {
 };
 const pBasic = [
   ["title", "Portföy başlığı", "text", true],
-  ["portfolioSource", "Portföy kaynağı", [], true],
+  ["portfolioSource", "Portföy sahibi / hak sahibi", [], true],
   ["portfolioCode", "Portföy kodu"],
   ["status", "İlan durumu", ["satilik", "kiralik", "satildi", "kiralandi"]],
   [
@@ -98,7 +130,7 @@ const pBasic = [
     "Gayrimenkul türü",
     ["daire", "villa", "mustakil", "residans", "arsa", "isyeri", "dukkan"],
   ],
-  ["price", "Fiyat", "number", true],
+  ["price", "Fiyat", "money", true],
   ["currency", "Para birimi", ["TRY", "USD", "EUR", "GBP"]],
   ["city", "Şehir", [], true],
   ["district", "İlçe", [], true],
@@ -269,7 +301,15 @@ const cBasic = [
       ["D", "D · Düşük öncelik"],
     ],
   ],
-  ["leadSource", "Talep kaynağı", [["emlak", "Emlak"]]],
+  [
+    "leadSource",
+    "Müşteri sahibi / hak sahibi",
+    [
+      ["", "Hak sahibi seçin"],
+      ["emlak", "Ofis (Emlak)"],
+    ],
+    true,
+  ],
 ];
 const cDetails = [
   [
@@ -394,10 +434,22 @@ function control(spec, data) {
       esc(title) +
       "</label>"
     );
-  if (Array.isArray(type)) {
+  if (type === "money") {
+    html =
+      '<input class="control"' +
+      attr +
+      ' type="text" inputmode="decimal" data-money value="' +
+      esc(
+        value === ""
+          ? ""
+          : Number(value).toLocaleString("tr-TR", { maximumFractionDigits: 2 }),
+      ) +
+      '" placeholder="5.000.000">';
+  } else if (Array.isArray(type)) {
     let list = [...type];
     if (
       value &&
+      key !== "assignedToUserId" &&
       !list.some((x) => String(Array.isArray(x) ? x[0] : x) === String(value))
     )
       list.push([value, label(value)]);
@@ -442,7 +494,9 @@ function control(spec, data) {
       '"' +
       (type === "number"
         ? ' min="' + (key === "floor" ? "-10" : "0") + '" step="any"'
-        : type === "password" ? "" : ' maxlength="500"') +
+        : type === "password"
+          ? ""
+          : ' maxlength="500"') +
       ">";
   return (
     '<label class="form-field ' +
@@ -488,11 +542,13 @@ export function formDialog(
   );
   activeForm = { save, specs };
   // Start typing in the form instead of activating the dialog's close button.
-  dialog().querySelector(
-    '#record-form input:not([type="hidden"]):not([disabled]):not([readonly]), ' +
-      '#record-form textarea:not([disabled]):not([readonly]), ' +
-      '#record-form select:not([disabled])',
-  )?.focus();
+  dialog()
+    .querySelector(
+      '#record-form input:not([type="hidden"]):not([disabled]):not([readonly]), ' +
+        "#record-form textarea:not([disabled]):not([readonly]), " +
+        "#record-form select:not([disabled])",
+    )
+    ?.focus();
 }
 export async function openForm(kind, id = "", seed = {}) {
   showDialog("Form yükleniyor", "<p>Seçenekler hazırlanıyor.</p>");
@@ -516,7 +572,7 @@ export async function openForm(kind, id = "", seed = {}) {
       tenantStatus: "bos",
       authorizationStatus: "bekliyor",
       urgencyLevel: "orta",
-      portfolioSource: id ? "" : "emlak",
+      portfolioSource: "",
       ...data,
     };
     const [locations, members] = await Promise.all([
@@ -530,12 +586,12 @@ export async function openForm(kind, id = "", seed = {}) {
     ]);
     state.members = members;
     pBasic.find((spec) => spec[0] === "portfolioSource")[2] = [
-      ["", "Kaynak seçin"],
-      ["emlak", "Emlak"],
+      ["", "Hak sahibi seçin"],
+      ["emlak", "Ofis (Emlak)"],
       ...members
         .filter((m) => m.role === "agent")
         .sort((a, b) => a.fullName.localeCompare(b.fullName, "tr"))
-        .map((m) => [m.fullName, m.fullName]),
+        .map((m) => [m.userId, m.fullName]),
     ];
     for (const [key, values] of [
       ["city", locations.cities],
@@ -552,7 +608,7 @@ export async function openForm(kind, id = "", seed = {}) {
         "Mülk sahibi ve özel notlar",
         pPrivate,
         data,
-        "Bu bilgiler ortak ağdaki diğer ofislere gösterilmez.",
+        "Bu bilgiler yalnızca ofis içinde görüntülenir.",
       );
   }
   if (kind === "property")
@@ -591,24 +647,19 @@ export async function openForm(kind, id = "", seed = {}) {
     data = {
       pipelineStatus: "yeni",
       customerClass: "B",
-      leadSource: "emlak",
+      leadSource: "",
       purchaseTimeline: "1-3-ay",
       purpose: "oturum",
       ...data,
     };
     data.pipelineStatus = data.pipelineStatus || data.status;
-    data.leadSource = normalizeLeadSource(data.leadSource);
+    data.leadSource = id ? normalizeLeadSource(data.leadSource) : "";
     data.preferredCity = data.preferredCity || "";
     const [locations, members] = await Promise.all([
       api("/locations?city=" + encodeURIComponent(data.preferredCity)),
       api("/companies/members"),
     ]);
     state.members = members;
-    const advisorNames = [
-      ...new Set(
-        members.filter((m) => m.role === "agent").map((m) => m.fullName),
-      ),
-    ].sort((a, b) => a.localeCompare(b, "tr"));
     cBasic.find((spec) => spec[0] === "preferredCity")[2] = [
       ["", "İl seçin"],
       ...locations.cities,
@@ -637,7 +688,13 @@ export async function openForm(kind, id = "", seed = {}) {
       spec[0] === "leadSource"
         ? [
             ...spec.slice(0, 2),
-            [...spec[2], ...advisorNames.map((name) => [name, name])],
+            [
+              ...spec[2],
+              ...members
+                .filter((m) => m.role === "agent")
+                .map((m) => [m.userId, m.fullName]),
+            ],
+            true,
           ]
         : spec,
     );
@@ -673,14 +730,32 @@ export async function openForm(kind, id = "", seed = {}) {
     html = group(specs, data);
     if (!id && kind === "task") {
       specs = [["notes", "Görev notu", "textarea", true]];
-      html = '<details class="form-field choice-picker"><summary><span>İlgili danışmanlar</span><span class="choice-count">' +
-        (state.members.some(m => m.userId === data.assignedToUserId) ? "1 seçildi" : "Seçilmedi") +
+      html =
+        '<details class="form-field choice-picker"><summary><span>İlgili danışmanlar</span><span class="choice-count">' +
+        (state.members.some((m) => m.userId === data.assignedToUserId)
+          ? "1 seçildi"
+          : "Seçilmedi") +
         '</span></summary><fieldset class="choice-options" aria-label="İlgili danışmanlar">' +
-        state.members.filter(m => manager() || m.userId === state.session.user.id)
-          .map(m => '<label class="check-label"><input type="checkbox" name="assignedUserIds" value="' +
-            esc(m.userId) + '"' + (m.userId === data.assignedToUserId ? " checked" : "") + '>' + esc(m.fullName) + '</label>').join("") +
-        '</fieldset></details>' + group(specs, data);
+        state.members
+          .filter((m) => manager() || m.userId === state.session.user.id)
+          .map(
+            (m) =>
+              '<label class="check-label"><input type="checkbox" name="assignedUserIds" value="' +
+              esc(m.userId) +
+              '"' +
+              (m.userId === data.assignedToUserId ? " checked" : "") +
+              ">" +
+              esc(m.fullName) +
+              "</label>",
+          )
+          .join("") +
+        "</fieldset></details>" +
+        group(specs, data);
     }
+  }
+  if (kind === "task" && !manager()) {
+    specs = [["notes", "Yapılacak iş / kişisel not", "textarea", true]];
+    html = group(specs, data);
   }
   if (kind === "company") {
     data = state.session.company;
@@ -728,9 +803,9 @@ export async function openForm(kind, id = "", seed = {}) {
     const assignment = [
       [
         "assignedToUserId",
-        kind === "property" ? "Portföy ata" : "Müşteri ata",
+        "Takipten sorumlu danışman",
         [
-          ["", "Kendime ata"],
+          ["", "Danışman seçilmedi"],
           ...state.members
             .filter((m) => m.role === "agent")
             .map((m) => [
@@ -762,7 +837,10 @@ export async function openForm(kind, id = "", seed = {}) {
   }
   formDialog(
     (id || kind === "company" ? "" : "Yeni ") +
-      kinds[kind][0].toLocaleLowerCase("tr-TR") +
+      (kind === "task" && !manager()
+        ? "Yapılacak iş"
+        : kinds[kind][0]
+      ).toLocaleLowerCase("tr-TR") +
       (id || kind === "company" ? " düzenle" : ""),
     html,
     async (formData, values) => {
@@ -799,7 +877,7 @@ export async function openForm(kind, id = "", seed = {}) {
         ["property", "customer"].includes(kind) &&
         formData.assignedToUserId === ""
       )
-        delete formData.assignedToUserId;
+        formData.assignedToUserId = null;
       if (kind === "department") {
         formData.customCriteria = {
           ...(data.customCriteria || {}),
@@ -813,9 +891,17 @@ export async function openForm(kind, id = "", seed = {}) {
       }
       if (kind === "customer") formData.maxBudget = formData.totalBudget;
       if (kind === "task") {
-        if (!id) {
-          formData.assignedUserIds = [...document.querySelectorAll('#record-form [name="assignedUserIds"]:checked')].map(input => input.value);
-          if (!formData.assignedUserIds.length) throw new Error("En az bir danışman seçin.");
+        if (!manager()) {
+          formData.assignedToUserId = state.session.user.id;
+          formData.isPersonal = true;
+        } else if (!id) {
+          formData.assignedUserIds = [
+            ...document.querySelectorAll(
+              '#record-form [name="assignedUserIds"]:checked',
+            ),
+          ].map((input) => input.value);
+          if (!formData.assignedUserIds.length)
+            throw new Error("En az bir danışman seçin.");
         }
         formData.title = formData.notes.trim().slice(0, 120);
         formData.type = data.type || "yapilacak";
@@ -847,27 +933,159 @@ export async function submitRecord(form) {
         ? values.getAll(name)
         : type === "checkbox"
           ? values.has(name)
-          : type === "number"
-            ? raw === ""
-              ? null
-              : Number(raw)
-            : type === "list"
-              ? String(raw || "")
-                  .split(",")
-                  .map((x) => x.trim())
-                  .filter(Boolean)
-              : type === "lines"
+          : type === "money"
+            ? parseMoney(raw)
+            : type === "number"
+              ? raw === ""
+                ? null
+                : Number(raw)
+              : type === "list"
                 ? String(raw || "")
-                    .split("\n")
+                    .split(",")
                     .map((x) => x.trim())
                     .filter(Boolean)
-                : (raw ?? "");
+                : type === "lines"
+                  ? String(raw || "")
+                      .split("\n")
+                      .map((x) => x.trim())
+                      .filter(Boolean)
+                  : (raw ?? "");
   }
   await save(data, values);
   return true;
 }
+let photoProperty = null;
+let selectedPhoto = 0;
+const photoZipLink = (property) =>
+  '<a class="btn" href="/api/media/photos.zip?propertyId=' +
+  encodeURIComponent(property.id) +
+  '" download="portfoy-fotograflari.zip">' +
+  esc("Tüm fotoğrafları indir") +
+  "</a>";
+const photoToolbar = () =>
+  '<div class="photo-toolbar">' +
+  btn("Portföye dön", "property-detail", photoProperty.id) +
+  photoZipLink(photoProperty) +
+  "</div>";
+
+export async function propertyGallery(id) {
+  if (photoProperty?.id !== id)
+    photoProperty = await api("/properties/" + encodeURIComponent(id));
+  const photos = (photoProperty.images || []).filter(safeImage);
+  showDialog(
+    photoProperty.title + " · Fotoğraflar",
+    '<div class="dialog-body">' +
+      photoToolbar() +
+      (photos.length
+        ? '<div class="photo-collage">' +
+          photos
+            .map(
+              (url, index) =>
+                '<figure class="photo-tile"><button type="button" class="photo-preview" data-action="view-photo" data-id="' +
+                index +
+                '" aria-label="Fotoğraf ' +
+                (index + 1) +
+                ' büyüt"><img src="' +
+                esc(url) +
+                '" alt="Fotoğraf ' +
+                (index + 1) +
+                '" loading="lazy" referrerpolicy="no-referrer"></button><figcaption><span>Fotoğraf ' +
+                (index + 1) +
+                "</span>" +
+                btn(
+                  "İndir",
+                  "download-photo",
+                  String(index),
+                  "small",
+                  "download",
+                ) +
+                "</figcaption></figure>",
+            )
+            .join("") +
+          "</div>"
+        : "<p>Bu portföyde fotoğraf bulunmuyor.</p>") +
+      "</div>",
+    photos.length + " fotoğraf · Büyütmek için bir fotoğrafa tıklayın.",
+  );
+  dialog().dataset.gallery = "collage";
+}
+
+export function viewPropertyPhoto(index) {
+  const photos = (photoProperty?.images || []).filter(safeImage);
+  if (!photos.length) return;
+  selectedPhoto = ((Number(index) || 0) + photos.length) % photos.length;
+  showDialog(
+    photoProperty.title + " · Fotoğraf " + (selectedPhoto + 1),
+    '<div class="dialog-body">' +
+      photoToolbar() +
+      '<div class="photo-viewer"><img src="' +
+      esc(photos[selectedPhoto]) +
+      '" alt="Fotoğraf ' +
+      (selectedPhoto + 1) +
+      '" referrerpolicy="no-referrer"></div><div class="photo-toolbar">' +
+      btn(
+        "Önceki",
+        "view-photo",
+        String((selectedPhoto + photos.length - 1) % photos.length),
+      ) +
+      '<span aria-live="polite">' +
+      (selectedPhoto + 1) +
+      " / " +
+      photos.length +
+      "</span>" +
+      btn(
+        "Sonraki",
+        "view-photo",
+        String((selectedPhoto + 1) % photos.length),
+      ) +
+      btn("Kolaja dön", "property-gallery", photoProperty.id) +
+      btn(
+        "Fotoğrafı indir",
+        "download-photo",
+        String(selectedPhoto),
+        "primary",
+        "download",
+      ) +
+      "</div></div>",
+  );
+  dialog().dataset.gallery = "photo";
+}
+
+export async function downloadPropertyPhoto(index) {
+  const url = (photoProperty?.images || []).filter(safeImage)[Number(index)];
+  if (!url) return;
+  const response = await fetch(url);
+  if (!response.ok)
+    throw new Error("Fotoğraf indirilemedi. Lütfen tekrar deneyin.");
+  const blob = await response.blob();
+  const extension =
+    { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[
+      blob.type
+    ] || "jpg";
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "fotograf-" + (Number(index) + 1) + "." + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+if (typeof document !== "undefined")
+  document.addEventListener("keydown", (event) => {
+    if (
+      !dialog()?.open ||
+      dialog().dataset.gallery !== "photo" ||
+      !["ArrowLeft", "ArrowRight"].includes(event.key)
+    )
+      return;
+    event.preventDefault();
+    viewPropertyPhoto(selectedPhoto + (event.key === "ArrowLeft" ? -1 : 1));
+  });
+
 export async function propertyDetail(id) {
   const p = await api("/properties/" + encodeURIComponent(id));
+  photoProperty = p;
   const own = p.companyId === state.session.company.id;
   const editable = canEdit(p);
   const rent = Number(p.estimatedRent || 0),
@@ -892,27 +1110,15 @@ export async function propertyDetail(id) {
   showDialog(
     p.title,
     '<div class="dialog-body">' +
-      (p.images || [])
-        .slice(1)
-        .filter(safeImage)
-        .map(
-          (url) =>
-            '<img class="detail-photo" src="' +
-            esc(url) +
-            '" alt="Portföy fotoğrafı" loading="lazy">',
-        )
-        .join("") +
-      (safeImage(p.images?.[0])
-        ? '<img class="detail-photo" src="' +
-          esc(p.images[0]) +
-          '" alt="' +
-          esc(p.title) +
-          '" referrerpolicy="no-referrer">'
-        : "") +
+      ((p.images || []).some(safeImage)
+        ? '<div class="photo-toolbar">' +
+          btn("Fotoğrafları görüntüle", "property-gallery", p.id, "primary") +
+          photoZipLink(p) +
+          "</div>"
+        : '<p class="muted">Bu portföyde fotoğraf bulunmuyor.</p>') +
       '<div class="task-meta">' +
       statusBadge(p.status) +
       badge(p.portfolioCode || "Portföy") +
-      (p.shareStatus !== "private" ? badge("Ortak ağda", "green") : "") +
       '</div><div class="detail-price">' +
       money(p.price, p.currency) +
       '</div><dl class="info-grid">' +
@@ -928,11 +1134,12 @@ export async function propertyDetail(id) {
         ],
         ["Bina yaşı / Kat", (p.buildingAge ?? "—") + " / " + (p.floor ?? "—")],
         ["Ekleyen danışman", p.createdByName || p.ownerCompanyName],
+        ["Portföy sahibi / hak sahibi", sourceName(p.portfolioSource)],
         [
           "Sorumlu danışman",
-          p.assignedToUserName || state.members.find(
-            (m) => m.userId === (p.assignedToUserId || p.createdById),
-          )?.fullName,
+          p.assignedToUserName ||
+            state.members.find((m) => m.userId === p.assignedToUserId)
+              ?.fullName,
         ],
         ["Eklenme tarihi", date(p.createdAt)],
         ["Düzenlenme tarihi", date(p.updatedAt)],
@@ -950,13 +1157,33 @@ export async function propertyDetail(id) {
         ],
         ["Tahmini kira", money(p.estimatedRent, p.currency)],
         ["Aidat", money(p.monthlyDues, p.currency)],
+        ["Toplam kat", p.totalFloors],
+        ["Kat konumu", label(p.floorType)],
+        ["Banyo sayısı", p.bathrooms],
+        ["Isıtma", label(p.heating)],
+        ["Eşya durumu", label(p.furnishedStatus)],
+        ["Cephe", label(p.facade)],
+        ["Site adı", p.siteName],
+        ["Kullanım durumu", label(p.tenantStatus)],
+        ["Tapu durumu", label(p.deedStatus)],
+        ["Yetki durumu", label(p.authorizationStatus)],
+        ["Şerh / ipotek", p.legalEncumbrance],
+        ["Satış nedeni", p.saleReason],
+        ["Diğer aylık giderler", money(p.monthlyExpenses, p.currency)],
+        [
+          "Pazarlık payı",
+          p.negotiationMargin == null ? "—" : "%" + p.negotiationMargin,
+        ],
+        ["Aciliyet", label(p.urgencyLevel)],
+        ["Krediye uygun", p.creditEligible ? "Evet" : "Hayır"],
+        ["Takasa açık", p.isSwap ? "Evet" : "Hayır"],
       ]
         .map(
           ([k, v]) =>
             '<div class="info-row"><dt>' +
             k +
             "</dt><dd>" +
-            esc(v || "Belirtilmedi") +
+            esc(v ?? "Belirtilmedi") +
             "</dd></div>",
         )
         .join("") +
@@ -1010,17 +1237,6 @@ export async function propertyDetail(id) {
           ) +
           btn("Sil", "delete-property", p.id, "danger", "trash")
         : "") +
-      (manager() && own && !p.isArchived
-        ? btn(
-            p.shareStatus === "private"
-              ? "Ortak ağda paylaş"
-              : "Paylaşımı kapat",
-            p.shareStatus === "private" ? "share-property" : "unshare-property",
-            p.id,
-            "",
-            "network",
-          )
-        : "") +
       "</div></div>",
   );
 }
@@ -1037,6 +1253,12 @@ export async function customerDetail(id) {
       ' <span class="small muted">üst bütçe</span></div><dl class="info-grid">' +
       [
         ["Telefon", c.phone],
+        ["Müşteri sahibi / hak sahibi", sourceName(c.leadSource)],
+        [
+          "Takipten sorumlu danışman",
+          state.members.find((m) => m.userId === c.assignedToUserId)
+            ?.fullName || "Atanmamış",
+        ],
         [
           "Bölgeler",
           [
@@ -1089,15 +1311,6 @@ export async function customerDetail(id) {
         ? btn("Düzenle", "edit-customer", c.id, "primary", "edit") +
           btn("Sil", "delete-customer", c.id, "danger", "trash")
         : "") +
-      (manager() && own
-        ? btn(
-            c.shareStatus === "private" ? "Talebi paylaş" : "Paylaşımı kapat",
-            c.shareStatus === "private" ? "share-customer" : "unshare-customer",
-            c.id,
-            "",
-            "network",
-          )
-        : "") +
       "</div></div>",
   );
 }
@@ -1108,7 +1321,11 @@ export function quickAdd() {
       [
         ["home", "Portföy ekle", "new-property"],
         ["users", "Müşteri ekle", "new-customer"],
-        ["calendar", "Görev ekle", "new-task"],
+        [
+          "calendar",
+          manager() ? "Görev ekle" : "Yapılacak iş ekle",
+          "new-task",
+        ],
       ]
         .map(([i, t, a]) => btn(t, a, "", "", i))
         .join("") +
@@ -1180,50 +1397,10 @@ export function inviteForm() {
     "Bağlantıyı oluştur",
   );
 }
-export function shareForm(kind, id) {
-  const customer = kind === "customer";
-  const specs = customer
-    ? [["legalBasisNote", "Paylaşımın dayanağı ve izin notu", "textarea", true]]
-    : [
-        [
-          "commissionSplit",
-          "Komisyon paylaşımı",
-          [
-            ["50-50", "%50 / %50"],
-            ["60-40", "%60 / %40"],
-            ["40-60", "%40 / %60"],
-          ],
-        ],
-      ];
-  formDialog(
-    customer ? "Müşteri talebini paylaş" : "Portföyü ortak ağda paylaş",
-    '<div class="notice">' +
-      (customer
-        ? "Yalnızca talep kriterleri paylaşılır. Ad maskelenir; telefon, e-posta ve özel notlar gizlenir. Kaydedilmiş veri işleme onayı gereklidir."
-        : "Portföy diğer ofislere açılır. Mülk sahibi adı, telefonu, açık adres ve özel notlar paylaşılmaz.") +
-      "</div>" +
-      group(specs, {}),
-    async (data) =>
-      api(
-        "/" +
-          (customer ? "customers" : "properties") +
-          "/" +
-          encodeURIComponent(id) +
-          "/share",
-        {
-          method: "POST",
-          body: { ...data, action: "share", targetType: "all_members" },
-        },
-      ),
-    specs,
-    "Paylaşımı daha sonra kayıt detayından kapatabilirsiniz.",
-    "Paylaşımı aç",
-  );
-}
 export function restoreForm() {
   formDialog(
     "Şirket yedeğini geri yükle",
-    '<div class="notice warning">Seçilen yedek bu ofisin portföy, müşteri ve ajanda kayıtlarının yerini alır. İşlemden önce mevcut verilerin otomatik kopyası sunucuda saklanır. Ortak ağ paylaşımları kapatılır.</div><label class="form-field">Yedek dosyası<input type="file" class="control" name="backupFile" accept=".json,application/json" required></label><div class="detail-actions"><label class="check-label"><input type="checkbox" name="confirmed" required>Mevcut kayıtların değişeceğini anlıyorum.</label></div>',
+    '<div class="notice warning">Seçilen yedek bu ofisin portföy, müşteri ve ajanda kayıtlarının yerini alır. İşlemden önce mevcut verilerin otomatik kopyası sunucuda saklanır.</div><label class="form-field">Yedek dosyası<input type="file" class="control" name="backupFile" accept=".json,application/json" required></label><div class="detail-actions"><label class="check-label"><input type="checkbox" name="confirmed" required>Mevcut kayıtların değişeceğini anlıyorum.</label></div>',
     async (_, values) => {
       const file = values.get("backupFile");
       if (!file?.size) throw new Error("Bir yedek dosyası seçin.");
@@ -1260,8 +1437,6 @@ if (typeof document !== "undefined")
     if (event.target.type === "checkbox") {
       const choiceFieldset = event.target.closest("fieldset.choice-options");
       updateChoiceCount(choiceFieldset);
-      const choicePicker = choiceFieldset?.closest("details.choice-picker");
-      if (choicePicker) choicePicker.open = false;
     }
     if (event.target.name === "preferredDistricts") {
       const form = document.getElementById("record-form");
