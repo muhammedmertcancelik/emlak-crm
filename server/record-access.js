@@ -1,9 +1,10 @@
 "use strict";
 
+const { responsibleIds } = require("./assignments");
 const responsibleUserId = (record) =>
   record.assignedToUserId || record.createdById;
 const isResponsible = (record, auth) =>
-  responsibleUserId(record) === auth.user.id;
+  responsibleIds(record).includes(auth.user.id);
 const isManager = (auth) => ["owner", "admin"].includes(auth.membership.role);
 
 // Office visibility is independent of responsibility. This does not grant

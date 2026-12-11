@@ -1,3 +1,5 @@
+import { parseNumeric } from "./numbers.js";
+import { realtorForm } from "./realtors.js";
 import {
   staffForm,
   saleForm,
@@ -98,12 +100,23 @@ function navigate(page) {
   }
   location.hash = page;
 }
+async function switchProfile(userId) {
+  await api("/auth/profile", { method: "POST", body: { userId } });
+  closeDialog();
+  state.filters = {};
+  state.matchId = null;
+  state.teamMemberId = null;
+  state.teamRecords = "selected";
+  location.hash = "dashboard";
+  await enter();
+  toast(userId ? "Profil değiştirildi." : "Yönetici profiline dönüldü.");
+}
 async function enter() {
   state.session = await api("/auth/me");
   state.page = pages[location.hash.slice(1)]
     ? location.hash.slice(1)
     : "dashboard";
-  if (state.session.user.mustChangePassword) {
+  if (state.session.user.mustChangePassword && !state.session.actor) {
     state.page = "settings";
     root.innerHTML = shell();
     await render();
@@ -140,6 +153,20 @@ const actions = {
   "portfolio-section": (section) => {
     state.filters = { section };
     return render();
+  },
+  "profile-menu": async () => {
+    const profiles = await api("/auth/profile");
+    showDialog("Profil geçişi", '<div class="dialog-body"><p>Geçtiğiniz kullanıcının yetkileriyle çalışırsınız. İşlemler yönetici geçişi olarak kaydedilir.</p><div class="profile-list">' +
+      profiles.map(p => '<div class="profile-row"><span>' + esc(p.fullName) + '</span>' +
+        '<button class="btn" data-action="profile-switch" data-id="' + esc(p.userId) + '">Geçiş yap</button></div>').join('') + '</div></div>');
+  },
+  "profile-switch": async id => switchProfile(id),
+  "profile-return": async () => switchProfile(""),
+  "new-realtor": () => realtorForm(),
+  "edit-realtor": id => realtorForm(id),
+  "delete-realtor": id => {
+    if (confirm("Bu emlakçı kaydını silmek istiyor musunuz?"))
+      return mutate("/realtors/" + encodeURIComponent(id), "DELETE", {}, "Emlakçı kaydı silindi.");
   },
   "new-janitor": () => janitorForm(),
   "edit-janitor": (id) => janitorForm(id),
@@ -258,7 +285,24 @@ const actions = {
     return render();
   },
   "clear-filters": () => {
-    state.filters = {};
+    const { section, mine } = state.filters;
+    state.filters = { section, mine };
+    return render();
+  },
+  "apply-record-filters": () => {
+    const filters = { ...state.filters, page: 1, advanced: true };
+    for (const el of document.querySelectorAll('#advanced-filters [data-filter]')) {
+      filters[el.dataset.filter] = el.type === "checkbox" ? el.checked :
+        el.hasAttribute("data-number") && el.value.trim() ? parseNumeric(el.value) : el.value;
+    }
+    for (const [low, high] of [["min", "max"], ["minBudget", "maxBudget"], ["minArea", "maxArea"], ["minGrossArea", "maxGrossArea"], ["minAge", "maxAge"], ["minFloor", "maxFloor"]]) {
+      const present = key => filters[key] !== "" && filters[key] != null;
+      if (present(low) && present(high) && filters[low] > filters[high])
+        throw new Error("En az değeri en fazla değerinden büyük olamaz.");
+      if (low !== "minFloor" && [low, high].some(key => present(key) && filters[key] < 0))
+        throw new Error("Filtre değerleri sıfırdan küçük olamaz.");
+    }
+    state.filters = filters;
     return render();
   },
   "company-tab": (id) => {
@@ -469,10 +513,11 @@ document.addEventListener("change", async (event) => {
       await refresh();
       toast("Kayıt sorumlusu güncellendi.");
     } else if (el.dataset.filter && el.id !== "list-search") {
+      if (el.closest("#advanced-filters")) return;
       state.filters.page = 1;
       state.filters.auditPage = 1;
       state.filters[el.dataset.filter] =
-        el.type === "checkbox" ? el.checked : el.value;
+        el.type === "checkbox" ? el.checked : el.hasAttribute("data-number") && el.value.trim() ? parseNumeric(el.value) : el.value;
       state.filters.advanced =
         document.getElementById("advanced-filters")?.open;
       await render();

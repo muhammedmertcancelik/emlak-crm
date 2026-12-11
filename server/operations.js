@@ -102,8 +102,6 @@ async function handle(req, res, auth, db, pathname) {
         (item) => item.id === id && item.companyId === auth.companyId,
       );
     const merged = { ...existing, ...body };
-    if (auth.membership.role === "department_user" && body.assignedToUserId && body.assignedToUserId !== auth.user.id)
-      fail("Yalnızca kendi adınıza kayıt ekleyebilirsiniz.", 403);
     if (
       collection === "customers" &&
       (merged.preferredFloorTypes || []).some(
@@ -157,53 +155,12 @@ async function handle(req, res, auth, db, pathname) {
       )
         fail("Tercih edilen mahalleler seçilen ilçelere ait olmalı.");
     }
-    const assignedId =
-      merged.assignedToUserId;
-    const member = members(db, auth.companyId).find(
-      (m) => m.userId === assignedId,
-    );
-    if (assignedId && !member) fail("Sorumlu çalışan bu ofise ait olmalı.");
-    const dept = (db.departments || []).find(
-      (d) => d.id === member?.departmentId && d.companyId === auth.companyId,
-    );
-    const criteria = dept?.customCriteria || {};
-    if (member?.role === "agent" && dept) {
-      const selections =
-        collection === "properties"
-          ? {
-              types: [merged.type || "daire"],
-              statuses: [
-                { satildi: "satilik", kiralandi: "kiralik" }[merged.status] ||
-                  merged.status ||
-                  "satilik",
-              ],
-              rooms: merged.type === "arsa" ? [] : [merged.rooms || "3+1"],
-              districts: merged.district ? [merged.district] : [],
-            }
-          : {
-              types: merged.preferredTypes || [],
-              statuses: merged.preferredStatuses || [],
-              rooms: merged.preferredRooms || [],
-              districts: merged.preferredDistricts || [],
-            };
-      for (const [key, values] of Object.entries(selections))
-        if (
-          criteria[key]?.length &&
-          values.length &&
-          !values.some((value) => criteria[key].includes(value))
-        )
-          fail(
-            "Seçilen danışmanın departmanı bu kaydın " +
-              {
-                types: "ürün",
-                statuses: "işlem",
-                rooms: "oda",
-                districts: "bölge",
-              }[key] +
-              " kriterine uygun değil.",
-          );
+    require("./assignments").normalizeAssignments(body, existing, collection, auth, db);
+    for (const [min, max] of [["minBudget", "totalBudget"], ["minNetArea", "maxNetArea"]]) {
+      if (merged[min] != null && merged[max] != null && merged[min] > merged[max]) fail("Alt sınır üst sınırdan büyük olamaz.");
     }
   }
+
   const companyId = auth.companyId;
   const send = (data, status = 200) => {
     jsonResponse(res, status, data);
@@ -393,11 +350,14 @@ async function handle(req, res, auth, db, pathname) {
       }
       for (const collection of ["properties", "customers", "followUps"]) {
         for (const record of data[collection] || []) {
-          if (
-            record.companyId === companyId &&
-            (record.assignedToUserId || record.createdById) === advisor.userId
-          )
+          if (record.companyId !== companyId) continue;
+          if (collection === "customers" && record.assignedUserIds?.includes(advisor.userId)) {
+            record.assignedUserIds = record.assignedUserIds.filter(id => id !== advisor.userId);
+            if (!record.assignedUserIds.length) record.assignedUserIds = [auth.user.id];
+            record.assignedToUserId = record.assignedUserIds[0];
+          } else if ((record.assignedToUserId || record.createdById) === advisor.userId) {
             record.assignedToUserId = auth.user.id;
+          }
         }
       }
       await save(data);

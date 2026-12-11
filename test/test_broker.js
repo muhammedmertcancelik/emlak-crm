@@ -288,7 +288,7 @@ const server = require("../server/index");
     const payload = kind === "properties" ? { title: "New", price: 1000 } : { name: "New", phone: "555" };
     const created = await request("/" + kind, departmentToken, payload);
     assert.equal(created.status, 201, JSON.stringify(created.data));
-    assert.equal((await request("/" + kind, departmentToken, { ...payload, assignedToUserId: "advisor" })).status, 403);
+    assert.equal((await request("/" + kind, departmentToken, { ...payload, assignedToUserId: "advisor" })).status, 400);
   }
   for (const path of ["/finance", "/reports", "/broker/overview", "/backup"])
     assert.equal((await request(path, departmentToken)).status, 403);

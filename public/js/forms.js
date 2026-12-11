@@ -1,3 +1,4 @@
+import { advisorNames } from "./core.js";
 import {
   state,
   esc,
@@ -17,6 +18,7 @@ import {
   field,
   toast,
 } from "./core.js";
+import { parseNumeric } from "./numbers.js";
 let activeForm = null,
   returnFocus = null;
 export function parseMoney(value) {
@@ -30,26 +32,6 @@ const sourceName = (value) =>
     ? "Ofis (Emlak)"
     : state.members.find((m) => m.userId === value || m.fullName === value)
         ?.fullName || "Hak sahibi seçilmedi";
-if (typeof document !== "undefined")
-  document.addEventListener("input", (event) => {
-    const input = event.target;
-    if (!input.matches("[data-money]")) return;
-    const caret = input.selectionStart;
-    const before = input.value.slice(0, caret).replaceAll(".", "").length;
-    const raw = input.value.replaceAll(".", "");
-    if (!/^\d*(,\d{0,2})?$/.test(raw)) return;
-    const [whole, decimal] = raw.split(",");
-    input.value =
-      whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".") +
-      (decimal === undefined ? "" : "," + decimal);
-    let count = 0,
-      position = 0;
-    while (position < input.value.length && count < before) {
-      if (input.value[position] !== ".") count++;
-      position++;
-    }
-    input.setSelectionRange(position, position);
-  });
 const dialog = () => document.getElementById("dialog");
 export function closeDialog() {
   dialog().close();
@@ -199,6 +181,7 @@ const pBuilding = [
     "Diğer özellikler",
     "checks:ebeveyn-banyosu|giyinme-odasi|ankastre|teras|bahce|havuz|guvenlik|jenerator|isi-yalitimi|ses-yalitimi",
   ],
+  ["doorNumber", "Kapı / daire numarası", "text"],
   ["address", "Açık adres", "textarea"],
   ["description", "Portföy açıklaması", "textarea"],
 ];
@@ -326,6 +309,7 @@ const cDetails = [
   ["downPayment", "Peşinat (₺)", "number"],
   ["creditAmount", "Kredi miktarı (₺)", "number"],
   ["minNetArea", "En az net alan (m²)", "number"],
+  ["maxNetArea", "En fazla net alan (m²)", "number"],
   ["maxBuildingAge", "En fazla bina yaşı", "number"],
   ["maxMonthlyDues", "En yüksek aidat (₺)", "number"],
   ["usesCredit", "Kredi kullanacak", "checkbox"],
@@ -434,7 +418,7 @@ function control(spec, data) {
       esc(title) +
       "</label>"
     );
-  if (type === "money") {
+  if (type === "money" || type === "number") {
     html =
       '<input class="control"' +
       attr +
@@ -799,24 +783,21 @@ export async function openForm(kind, id = "", seed = {}) {
         .join("") +
       "</div></details>";
   }
-  if (["property", "customer"].includes(kind) && manager()) {
-    const assignment = [
-      [
-        "assignedToUserId",
-        "Takipten sorumlu danışman",
-        [
-          ["", "Danışman seçilmedi"],
-          ...state.members
-            .filter((m) => m.role === "agent")
-            .map((m) => [
-              m.userId,
-              m.fullName + " · " + (m.departmentName || "Departman yok"),
-            ]),
-        ],
-      ],
-    ];
-    specs.push(...assignment);
-    html += group(assignment, data);
+  if (["property", "customer"].includes(kind)) {
+    const advisors = state.members.filter(m => m.role === "agent" || m.userId === state.session.user.id);
+    const choices = advisors.map(m => [m.userId, m.fullName + " · " + (m.departmentName || label(m.role))]);
+    if (kind === "customer") {
+      data.assignedUserIds = data.assignedUserIds?.length ? data.assignedUserIds :
+        [data.assignedToUserId].filter(Boolean);
+      specs.push(["assignedUserIds", "Danışmanlara ata", "checks:" + choices.map(([id]) => id).join("|")]);
+      html += '<fieldset class="form-field"><legend>Danışmanlara ata (birden fazla seçilebilir)</legend><div class="choice-options">' +
+        choices.map(([userId, name]) => '<label class="check-label"><input type="checkbox" name="assignedUserIds" value="' + esc(userId) + '"' +
+          (data.assignedUserIds.includes(userId) ? ' checked' : '') + '>' + esc(name) + '</label>').join('') + '</div></fieldset>';
+    } else {
+      const assignment = [["assignedToUserId", "Portföyü danışmana ata", [["", "Danışman seçin"], ...choices]]];
+      specs.push(...assignment);
+      html += group(assignment, data);
+    }
   }
   if (kind === "department") {
     const criteria = [
@@ -938,7 +919,7 @@ export async function submitRecord(form) {
             : type === "number"
               ? raw === ""
                 ? null
-                : Number(raw)
+                : parseNumeric(raw)
               : type === "list"
                 ? String(raw || "")
                     .split(",")
@@ -1132,6 +1113,7 @@ export async function propertyDetail(id) {
           "Net / Brüt alan",
           (p.netArea || "—") + " / " + (p.grossArea || "—") + " m²",
         ],
+        ["Kapı / daire numarası", p.doorNumber || "—"],
         ["Bina yaşı / Kat", (p.buildingAge ?? "—") + " / " + (p.floor ?? "—")],
         ["Ekleyen danışman", p.createdByName || p.ownerCompanyName],
         ["Portföy sahibi / hak sahibi", sourceName(p.portfolioSource)],
@@ -1256,8 +1238,7 @@ export async function customerDetail(id) {
         ["Müşteri sahibi / hak sahibi", sourceName(c.leadSource)],
         [
           "Takipten sorumlu danışman",
-          state.members.find((m) => m.userId === c.assignedToUserId)
-            ?.fullName || "Atanmamış",
+          advisorNames(c) || "Atanmamış",
         ],
         [
           "Bölgeler",
@@ -1277,6 +1258,7 @@ export async function customerDetail(id) {
         ["Alım amacı", label(c.purpose)],
         ["Alım zamanı", c.purchaseTimeline],
         ["En az alan", (c.minNetArea || "—") + " m²"],
+        ["En fazla alan", (c.maxNetArea || "—") + " m²"],
         ["Peşinat", money(c.downPayment)],
       ]
         .map(

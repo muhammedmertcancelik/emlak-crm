@@ -321,6 +321,11 @@ function evaluateMatch(customer, property, isOwnerCompany = true) {
     }
   }
 
+  if (customer.maxNetArea != null && property.netArea > customer.maxNetArea) {
+    eliminated = true;
+    reasons.push({ text: "Alan talep sınırını aşıyor", type: "warning", detail: `Talep: en fazla ${customer.maxNetArea} m², İlan: ${property.netArea} m²` });
+  }
+
   // 4. Kat, Bina Yaşı ve Teknik Donanım (%15 Ağırlık: Yaş 8p, Aidat 4p, Isıtma/Asansör 3p)
   if (customer.maxBuildingAge != null) {
     if (property.buildingAge == null) {
@@ -490,6 +495,7 @@ async function handleRequest(req, res) {
       }
     }
     const db = await loadDB();
+    if (await require("./profile-switch").handle(req, res, db, pathname)) return;
     if (pathname === "/api/auth/logout" && req.method === "POST") {
       await revokeSession(req);
       res.setHeader("Set-Cookie", sessionCookie());
@@ -719,6 +725,7 @@ async function handleRequest(req, res) {
               }
             : null,
         },
+        actor: auth.actor,
         company: auth.company,
         role: auth.membership ? auth.membership.role : null,
         department: userDept
@@ -748,6 +755,7 @@ async function handleRequest(req, res) {
       if (!auth)
         return jsonResponse(res, 401, { error: "Oturum açmanız gerekiyor." });
 
+      if (auth.actor) return jsonResponse(res, 403, { error: "Bu işlem için yönetici profilinize dönün." });
       const body = await parseBody(req);
       const { targetCompanyId } = body;
 
@@ -784,6 +792,7 @@ async function handleRequest(req, res) {
       if (!auth)
         return jsonResponse(res, 401, { error: "Oturum açmanız gerekiyor." });
 
+      if (auth.actor) return jsonResponse(res, 403, { error: "Bu işlem için yönetici profilinize dönün." });
       const body = await parseBody(req);
       const { currentPassword, newPassword } = body;
 
@@ -1030,7 +1039,7 @@ async function handleRequest(req, res) {
         db,
         currentCompanyId,
         currentUserId,
-        isOwnerOrAdmin,
+        isOwnerOrAdmin || /^\/api\/(properties|customers)(?:\/[^/]+)?$/.test(pathname),
       );
     }
     if (pathname === "/api/network-info" && req.method === "GET") {
@@ -1662,7 +1671,7 @@ async function handleRequest(req, res) {
         (p) => (p.assignedToUserId || p.createdById) === currentUserId,
       );
       const myCusts = ownCusts.filter(
-        (c) => (c.assignedToUserId || c.createdById) === currentUserId,
+        (c) => require("./record-access").isResponsible(c, auth),
       );
       const myTasks = ownTasks.filter(
         (f) => f.assignedToUserId === currentUserId,
@@ -1880,6 +1889,7 @@ async function handleRequest(req, res) {
           const initialPrice = Number(body.price) || 0;
           const initialCurrency = body.currency || "TRY";
 
+          require("./assignments").normalizeAssignments(body, null, "properties", auth, lockedDb);
           const newProperty = {
             id: "prop-" + crypto.randomUUID(),
             companyId: currentCompanyId,
@@ -1902,6 +1912,7 @@ async function handleRequest(req, res) {
             district: body.district || "",
             city: body.city || "İstanbul",
             address: body.address || "",
+            doorNumber: body.doorNumber || "",
             buildingAge:
               body.buildingAge != null ? Number(body.buildingAge) : null,
             grossArea: body.grossArea != null ? Number(body.grossArea) : null,
@@ -2046,6 +2057,7 @@ async function handleRequest(req, res) {
             return jsonResponse(res, 404, { error: "İlan bulunamadı" });
 
           const existingProp = lockedDb.properties[idx];
+          require("./assignments").normalizeAssignments(body, existingProp, "properties", auth, lockedDb);
           if (
             !isOwnerOrAdmin &&
             (existingProp.assignedToUserId || existingProp.createdById) !==
@@ -2189,7 +2201,7 @@ async function handleRequest(req, res) {
           );
           if (query.onlyMine === "true") {
             ownCustomers = ownCustomers.filter(
-              (c) => (c.assignedToUserId || c.createdById) === currentUserId,
+              (c) => require("./record-access").isResponsible(c, auth),
             );
           }
           list = ownCustomers.map((c) => {
@@ -2214,10 +2226,10 @@ async function handleRequest(req, res) {
               departmentIcon: dept ? dept.icon : null,
               departmentColor: dept ? dept.color : null,
               isCreatedByMe:
-                (c.assignedToUserId || c.createdById) === currentUserId,
+                require("./record-access").isResponsible(c, auth),
               canEditOrDelete:
                 isOwnerOrAdmin ||
-                (c.assignedToUserId || c.createdById) === currentUserId,
+                require("./record-access").isResponsible(c, auth),
             };
           });
         }
@@ -2285,11 +2297,13 @@ async function handleRequest(req, res) {
             : body.customerClass || "B";
           const pStatus = body.pipelineStatus || body.status || "aktif";
 
+          require("./assignments").normalizeAssignments(body, null, "customers", auth, lockedDb);
           const newCustomer = {
             id: "cust-" + crypto.randomUUID(),
             companyId: currentCompanyId,
             createdById: currentUserId,
             assignedToUserId: body.assignedToUserId || null,
+            assignedUserIds: body.assignedUserIds || [],
             name: body.name || "İsimsiz Müşteri",
             phone: body.phone || "",
             email: body.email || "",
@@ -2335,6 +2349,7 @@ async function handleRequest(req, res) {
             preferredFloorTypes: Array.isArray(body.preferredFloorTypes)
               ? body.preferredFloorTypes
               : [],
+            maxNetArea: body.maxNetArea ?? null,
             minNetArea:
               body.minNetArea != null ? Number(body.minNetArea) : null,
             maxBuildingAge:
@@ -2403,8 +2418,7 @@ async function handleRequest(req, res) {
       // Danışman kontrolü: Danışmanlar yalnızca kendi ekledikleri müşterileri düzenleyebilir veya silebilir
       if (
         !isOwnerOrAdmin &&
-        (targetCustomer.assignedToUserId || targetCustomer.createdById) !==
-          currentUserId
+        !require("./record-access").isResponsible(targetCustomer, auth)
       ) {
         return jsonResponse(res, 403, {
           error:
@@ -2420,10 +2434,10 @@ async function handleRequest(req, res) {
             return jsonResponse(res, 404, { error: "Müşteri bulunamadı" });
 
           const existingCust = lockedDb.customers[idx];
+          require("./assignments").normalizeAssignments(body, existingCust, "customers", auth, lockedDb);
           if (
             !isOwnerOrAdmin &&
-            (existingCust.assignedToUserId || existingCust.createdById) !==
-              currentUserId
+            !require("./record-access").isResponsible(existingCust, auth)
           )
             fail("Kayıt ataması değişti.", 403);
           const maxBud =

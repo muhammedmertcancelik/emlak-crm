@@ -69,8 +69,10 @@ async function handle(req, res, auth, db, pathname) {
       100,
       Math.max(1, Math.floor(Number(params.get("limit")) || 30)),
     );
+    const matchesFilters = require("./record-filters").createRecordFilter(kind, params);
     const items = (db[kind] || [])
       .filter((row) => canViewOfficeRecord(kind, row, auth, db))
+      .filter(matchesFilters)
       .filter((row) => {
         if (
           q &&
@@ -91,9 +93,7 @@ async function handle(req, res, auth, db, pathname) {
           return false;
         if (
           params.get("mine") === "true" &&
-          !(kind === "properties"
-            ? isResponsible(row, auth)
-            : row.createdById === auth.user.id)
+          !isResponsible(row, auth)
         )
           return false;
         if (

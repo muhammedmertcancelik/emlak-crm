@@ -74,6 +74,7 @@ function restrict(req, auth, pathname) {
     fail("Departman panelinde bu işlem için yetkiniz yok.", 403);
   }
   if (auth.membership.role !== "coordinator") return;
+  if (req.method === "POST" && ["/api/properties", "/api/customers", "/api/media"].includes(pathname)) return;
   if (req.method === "GET" && /^\/api\/media\/[^/]+$/.test(pathname)) return;
   if (req.method === "GET" && /^\/api\/(?:properties(?:\/[^/]+)?|customers(?:\/[^/]+)?|followups(?:\/[^/]+)?|records\/(?:properties|customers)|departments|companies\/members|companies\/current|locations|stats)$/.test(pathname)) return;
   if (req.method === "POST" && /^\/api\/followups\/[^/]+\/read$/.test(pathname)) return;

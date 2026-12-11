@@ -1,3 +1,4 @@
+import { parseNumeric, formatNumeric } from "./numbers.js";
 import {
   api,
   state,
@@ -56,7 +57,7 @@ export async function receiptForm(id) {
         method: "POST",
         body: {
           ...Object.fromEntries(values),
-          amount: Number(values.get("amount")),
+          amount: parseNumeric(values.get("amount") || "0"),
           requestId,
         },
       }),
@@ -82,7 +83,7 @@ export function expenseForm() {
         method: "POST",
         body: {
           ...Object.fromEntries(values),
-          amount: Number(values.get("amount")),
+          amount: parseNumeric(values.get("amount") || "0"),
           requestId,
         },
       }),
@@ -181,7 +182,7 @@ export async function correctSale(id, cancel = false) {
             ...Object.fromEntries(values),
             ...(cancel
               ? {}
-              : { totalAmount: Number(values.get("totalAmount")) }),
+              : { totalAmount: parseNumeric(values.get("totalAmount") || "0") }),
             version: sale.version || 0,
             requestId,
           },

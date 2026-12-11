@@ -23,7 +23,17 @@ function secureRequest(req, res) {
       "max-age=31536000; includeSubDomains",
     );
   const mutation = !["GET", "HEAD", "OPTIONS"].includes(req.method);
-  if (req.headers.origin) {
+  // Android shortcuts and external links may enter as cross-site navigations.
+  // Only the public app shell is exempt; API, embedded and mutation requests
+  // retain their origin and Fetch Metadata checks.
+  const pathname = new URL(req.url, "http://localhost").pathname;
+  const appNavigation =
+    ["GET", "HEAD"].includes(req.method) &&
+    ["/", "/index.html"].includes(pathname) &&
+    req.headers["sec-fetch-mode"] === "navigate" &&
+    req.headers["sec-fetch-dest"] === "document";
+  res.setHeader("Vary", "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest");
+  if (req.headers.origin && !appNavigation) {
     let origin;
     try {
       origin = new URL(req.headers.origin);
@@ -36,7 +46,7 @@ function secureRequest(req, res) {
     )
       fail("Bu kaynaktan erişime izin verilmiyor.", 403);
   }
-  if (req.headers["sec-fetch-site"] === "cross-site")
+  if (req.headers["sec-fetch-site"] === "cross-site" && !appNavigation)
     fail("Çapraz site isteği engellendi.", 403);
   if (
     mutation &&
@@ -88,7 +98,7 @@ const booleans = (words) =>
 const propertySchema = {
   portfolioSource: "string",
   ...strings(
-    "title description type status currency portfolioCode neighborhood siteName district city address floorType rooms facade heating furnishedStatus tenantStatus deedStatus legalEncumbrance authorizationStatus saleReason urgencyLevel priceClass contactName contactPhone notes priceChangeNote",
+    "title description type status currency portfolioCode neighborhood siteName district city address doorNumber floorType rooms facade heating furnishedStatus tenantStatus deedStatus legalEncumbrance authorizationStatus saleReason urgencyLevel priceClass contactName contactPhone notes priceChangeNote",
   ),
   ...numbers(
     "price buildingAge grossArea netArea floor totalFloors bathrooms estimatedRent monthlyDues monthlyExpenses negotiationMargin",
@@ -108,12 +118,13 @@ const customerSchema = {
     "name phone email status pipelineStatus customerClass leadSource purchaseTimeline furnishedPreference purpose investmentGoal notes lastContactDate nextMeetingDate preferredCity",
   ),
   ...numbers(
-    "minBudget maxBudget totalBudget downPayment minNetArea maxBuildingAge maxMonthlyDues",
+    "minBudget maxBudget totalBudget downPayment minNetArea maxNetArea maxBuildingAge maxMonthlyDues",
   ),
   ...booleans(
     "usesCredit requiresSite requiresParking kvkkConsent contactPermission",
   ),
   assignedToUserId: "string",
+  assignedUserIds: "array",
   creditAmount: "number",
   preferredTypes: "array",
   preferredStatuses: "array",

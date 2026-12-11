@@ -1,4 +1,5 @@
-﻿export const state = {
+﻿import { formatNumeric } from "./numbers.js";
+export const state = {
   session: null,
   properties: [],
   customers: [],
@@ -66,7 +67,10 @@ export const icon = (name) =>
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
   (icons[name] || icons.grid) +
   '"/></svg>';
-const blockedAction = action => !["new-task", "edit-task", "delete-task", "complete-task", "new-janitor", "edit-janitor", "delete-janitor"].includes(action) && ((state.session?.role === "department_user" && !["new-property", "new-customer", "quick-add"].includes(action) || state.session?.role === "coordinator") && /^(new-|edit-|delete-|archive-|restore|complete-task|quick-add|favorite|toggle-favorite|assign)/.test(action));
+const blockedAction = action => {
+  if (["new-task", "edit-task", "delete-task", "complete-task", "new-janitor", "edit-janitor", "delete-janitor", "new-realtor", "edit-realtor", "delete-realtor", "new-property", "new-customer", "quick-add"].includes(action)) return false;
+  return ["department_user", "coordinator"].includes(state.session?.role) && /^(new-|edit-|delete-|archive-|restore|complete-task|quick-add|favorite|toggle-favorite|assign)/.test(action);
+};
 export const btn = (text, action, id = "", style = "", symbol = "") =>
   blockedAction(action) ? "" :
   '<button type="button" class="btn ' +
@@ -207,11 +211,13 @@ export const initials = (value) =>
     .toLocaleUpperCase("tr-TR");
 export const norm = (value) => String(value || "").toLocaleLowerCase("tr-TR");
 export const manager = () => ["owner", "admin"].includes(state.session?.role);
+export const responsibleIds = item => item.assignedUserIds?.length ? item.assignedUserIds : [item.assignedToUserId || item.createdById].filter(Boolean);
+export const advisorNames = item => responsibleIds(item).map(id => state.members.find(m => m.userId === id)?.fullName || "Eski danışman").join(", ");
 export const canEdit = (item) =>
   !["coordinator", "department_user"].includes(state.session?.role) &&
   item.companyId === state.session?.company?.id &&
   (manager() ||
-    (item.assignedToUserId || item.createdById) === state.session?.user?.id);
+    responsibleIds(item).includes(state.session?.user?.id));
 export const canTask = (item) =>
   (manager() || item.assignedToUserId === state.session?.user?.id);
 export const safeImage = (value) =>
@@ -313,6 +319,11 @@ export function field(
   required = false,
   extra = "",
 ) {
+  if (type === "number") {
+    type = "text";
+    extra += ' inputmode="decimal" data-number';
+    value = formatNumeric(value);
+  }
   return (
     '<label class="form-field" for="field-' +
     esc(name) +

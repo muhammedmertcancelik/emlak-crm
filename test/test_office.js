@@ -319,7 +319,7 @@ const server = require("../server/index");
     status: "satilik",
     district: "Kadıköy",
   });
-  assert.equal(mismatched.status, 400);
+  assert.equal(mismatched.status, 201); // Advisors can receive portfolios across department criteria.
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1cAAAAASUVORK5CYII=",
     "base64",

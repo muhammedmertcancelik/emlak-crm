@@ -110,11 +110,11 @@ async function revokeSession(req) {
 function sessionCookie(token = "") {
   return `crm_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? TOKEN_EXPIRY_MS / 1000 : 0}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 }
-function resolveAuthContext(req, db) {
+function resolveAuthContext(req, db, { ignoreProfile = false } = {}) {
   const payload = verifyToken(requestToken(req));
   if (!payload?.userId) return null;
   if ((db.revokedSessions || []).some((session) => session.id === payload.jti)) return null;
-  const user = (db.users || []).find(
+  let user = (db.users || []).find(
     (u) => u.id === payload.userId && u.status === "active",
   );
   if (!user || (user.authVersion || 0) !== payload.version) return null;
@@ -122,15 +122,25 @@ function resolveAuthContext(req, db) {
     (m) => m.userId === user.id && m.status === "active",
   );
   const companyId = req.headers["x-company-id"] || payload.companyId;
-  const membership = memberships.find((m) => m.companyId === companyId);
+  let membership = memberships.find((m) => m.companyId === companyId);
   const company =
     membership &&
     (db.companies || []).find(
       (c) => c.id === membership.companyId && c.status === "active",
     );
   if (!company) return null;
+  const authVersion = user.authVersion || 0;
+  let actor = null;
+  if (payload.profileUserId && !ignoreProfile) {
+    if (companyId !== payload.companyId || !["owner", "admin"].includes(membership.role) || user.mustChangePassword) return null;
+    actor = { id: user.id, fullName: user.fullName };
+    membership = (db.companyMemberships || []).find(m => m.userId === payload.profileUserId && m.companyId === companyId && m.status === "active" && ["agent", "department_user", "secretary", "coordinator"].includes(m.role));
+    user = membership && db.users.find(u => u.id === membership.userId && u.status === "active");
+    if (!user) return null;
+  }
   return {
-    authVersion: user.authVersion || 0,
+    authVersion,
+    actor,
     user: {
       id: user.id,
       email: user.email,

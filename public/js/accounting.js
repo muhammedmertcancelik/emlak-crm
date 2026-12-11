@@ -1,3 +1,4 @@
+import { parseNumeric, formatNumeric } from "./numbers.js";
 import {
   api,
   state,
@@ -338,7 +339,7 @@ export async function rulesForm() {
       api("/finance/rules", {
         method: "POST",
         body: Object.fromEntries(
-          Object.keys(ruleLabels).map((key) => [key, Number(values.get(key))]),
+          Object.keys(ruleLabels).map((key) => [key, parseNumeric(values.get(key) || "0")]),
         ),
       }),
     [],

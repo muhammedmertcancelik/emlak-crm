@@ -52,16 +52,18 @@ function present(record, db) {
 }
 
 async function handle(req, res, auth, db, pathname) {
-  const match = pathname.match(/^\/api\/janitors(?:\/([^/]+))?$/);
+  const match = pathname.match(/^\/api\/(janitors|realtors)(?:\/([^/]+))?$/);
   if (!match) return false;
-  const id = match[1];
+  const collection = match[1];
+  const title = collection === "realtors" ? "Emlakçı" : "Kapıcı";
+  const id = match[2];
   if (req.method === "GET") {
-    const visible = (db.janitors || []).filter((record) =>
+    const visible = (db[collection] || []).filter((record) =>
       canAccess(record, auth),
     );
     if (id) {
       const record = visible.find((row) => row.id === id);
-      if (!record) fail("Kapıcı kaydı bulunamadı.", 404);
+      if (!record) fail(title + " kaydı bulunamadı.", 404);
       jsonResponse(res, 200, present(record, db));
     } else {
       const params = new URL(req.url, "http://localhost").searchParams;
@@ -101,13 +103,13 @@ async function handle(req, res, auth, db, pathname) {
     fail("Bu işlem desteklenmiyor.", 405);
   const body = req.method === "DELETE" ? null : await parseBody(req);
   await withDBLock(async (lockedDb, save) => {
-    lockedDb.janitors ||= [];
+    lockedDb[collection] ||= [];
     const record =
       id &&
-      lockedDb.janitors.find((row) => row.id === id && canAccess(row, auth));
-    if (id && !record) fail("Kapıcı kaydı bulunamadı.", 404);
+      lockedDb[collection].find((row) => row.id === id && canAccess(row, auth));
+    if (id && !record) fail(title + " kaydı bulunamadı.", 404);
     if (req.method === "DELETE") {
-      lockedDb.janitors = lockedDb.janitors.filter((row) => row !== record);
+      lockedDb[collection] = lockedDb[collection].filter((row) => row !== record);
       await save(lockedDb);
       jsonResponse(res, 200, { success: true });
       return;
@@ -115,14 +117,14 @@ async function handle(req, res, auth, db, pathname) {
     const fields = validate(body);
     const now = new Date().toISOString();
     const saved = record || {
-      id: "janitor-" + randomUUID(),
+      id: collection + "-" + randomUUID(),
       companyId: auth.companyId,
       createdById: auth.user.id,
       departmentId: auth.membership.departmentId || null,
       createdAt: now,
     };
     Object.assign(saved, fields, { updatedAt: now });
-    if (!record) lockedDb.janitors.unshift(saved);
+    if (!record) lockedDb[collection].unshift(saved);
     await save(lockedDb);
     jsonResponse(res, record ? 200 : 201, present(saved, lockedDb));
   });

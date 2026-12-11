@@ -1,3 +1,4 @@
+import { parseNumeric, formatNumeric } from "./numbers.js";
 import {
   state,
   api,
@@ -131,8 +132,8 @@ export function saleForm() {
         propertyId: values.get("propertyId"),
         customerId: values.get("customerId"),
         advisorId: values.get("advisorId"),
-        receivedAmount: Number(values.get("receivedAmount")),
-        receivableAmount: Number(values.get("receivableAmount")),
+        receivedAmount: parseNumeric(values.get("receivedAmount") || "0"),
+        receivableAmount: parseNumeric(values.get("receivableAmount") || "0"),
         isCredit: values.has("isCredit"),
       };
       await api("/sales", { method: "POST", body });
@@ -163,11 +164,12 @@ export function saleForm() {
     if (!["receivedAmount", "receivableAmount"].includes(event.target.name))
       return;
     const fields = event.currentTarget.elements;
-    const received = Math.round(Number(fields.receivedAmount.value || 0) * 100);
+    if ([fields.receivedAmount, fields.receivableAmount].some(input => /,$/.test(input.value))) return;
+    const received = Math.round(parseNumeric(fields.receivedAmount.value || "0") * 100);
     const receivable = Math.round(
-      Number(fields.receivableAmount.value || 0) * 100,
+      parseNumeric(fields.receivableAmount.value || "0") * 100,
     );
-    fields.totalAmount.value = ((received + receivable) / 100).toFixed(2);
+    fields.totalAmount.value = formatNumeric((received + receivable) / 100);
   });
 }
 export async function reportsView() {

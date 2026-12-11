@@ -2172,3 +2172,6 @@ dialog[data-gallery] {
   min-width: 180px;
   max-width: 420px;
 }
+
+.profile-list { display: grid; gap: 12px; }
+.profile-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; border-bottom: 1px solid var(--border, #e2e8f0); }

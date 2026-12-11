@@ -15,6 +15,7 @@ export const portfolioTabs = () =>
   [
     ["properties", "Portföyler"],
     ["janitors", "Kapıcılar"],
+    ["realtors", "Emlakçılar"],
   ]
     .map(([key, title]) => {
       const selected = (state.filters.section || "properties") === key;

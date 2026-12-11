@@ -1,3 +1,6 @@
+import { recordFilters } from "./record-filters.js";
+import { realtorsView } from "./realtors.js";
+import { advisorNames, responsibleIds } from "./core.js";
 import { reportsView } from "./office.js";
 import { janitorsView, portfolioTabs } from "./janitors.js";
 import { salesView, financeView } from "./accounting.js";
@@ -148,20 +151,17 @@ export function shell() {
     iconBtn("menu", "Menüyü aç", "menu", "", "") +
     '<form class="global-search" id="global-search-form" role="search">' +
     icon("search") +
-    '<input id="global-search" name="q" placeholder="Portföy, müşteri veya görev ara…" aria-label="Tüm kayıtlarda ara" autocomplete="off"><span class="keycap">/</span></form><div class="topbar-right"><select class="company-select" id="company-switch" aria-label="Aktif şirket">' +
-    options(
-      (s.memberships?.length
-        ? s.memberships
-        : [{ companyId: s.company.id, companyName: s.company.name }]
-      ).map((m) => [m.companyId, m.companyName]),
-      s.company.id,
-    ) +
-    '</select><button class="user-chip" data-action="navigate" data-id="settings" aria-label="Hesap ayarları"><span class="avatar">' +
+    '<input id="global-search" name="q" placeholder="Portföy, müşteri veya görev ara…" aria-label="Tüm kayıtlarda ara" autocomplete="off"><span class="keycap">/</span></form><div class="topbar-right">' +
+    (!s.actor && s.memberships?.length > 1 ? '<select class="company-select" id="company-switch" aria-label="Aktif şirket">' + options(s.memberships.map(m => [m.companyId, m.companyName]), s.company.id) + '</select>' : '') +
+    ((manager() || s.actor) ? btn(s.company.name + " · Geçiş yap", "profile-menu", "", "company-select") :
+      '<span class="company-select">' + esc(s.company.name) + '</span>') +
+    (s.actor ? btn("Yöneticiye dön", "profile-return", "", "small") : "") +
+    '<button class="user-chip" data-action="navigate" data-id="settings" aria-label="Hesap ayarları"><span class="avatar">' +
     esc(initials(s.user.fullName)) +
     '</span><span class="user-text"><strong>' +
     esc(s.user.fullName) +
     "</strong><small>" +
-    esc(label(s.role)) +
+    esc(label(s.role) + (s.actor ? " · Yönetici geçişi" : "")) +
     "</small></span></button>" +
     btn("Çıkış yap", "logout", "", "small", "logout") +
     '</div></header><main id="main" class="main" tabindex="-1"></main></div>'
@@ -508,6 +508,7 @@ async function records(kind) {
 }
 export async function properties() {
   if (state.filters.section === "janitors") return janitorsView();
+  if (state.filters.section === "realtors") return realtorsView();
   const f = state.filters;
   const result = await records("properties");
   const list = result.items;
@@ -549,55 +550,7 @@ export async function properties() {
       [...new Set(state.properties.map((p) => p.type).filter(Boolean))],
       "Tüm türler",
     ) +
-    '</div><details class="panel filter-panel"' +
-    (f.advanced ? " open" : "") +
-    ' id="advanced-filters"><summary>Diğer filtreler' +
-    (Object.keys(f).filter(
-      (k) =>
-        !["q", "status", "type", "advanced", "mine", "page"].includes(k) &&
-        f[k],
-    ).length
-      ? " · Filtre uygulanıyor"
-      : "") +
-    '</summary><div class="filter-grid"><label>Şehir' +
-    selectFilter(
-      "city",
-      [...new Set(state.properties.map((p) => p.city).filter(Boolean))],
-      "Tüm şehirler",
-    ) +
-    "</label><label>Para birimi" +
-    selectFilter(
-      "currency",
-      ["TRY", "USD", "EUR", "GBP"],
-      "Tüm para birimleri",
-    ) +
-    '</label><label>En düşük fiyat<input class="control" type="number" min="0" data-filter="min" value="' +
-    esc(f.min || "") +
-    '"></label><label>En yüksek fiyat<input class="control" type="number" min="0" data-filter="max" value="' +
-    esc(f.max || "") +
-    '"></label><label>Oda' +
-    selectFilter(
-      "rooms",
-      [...new Set(state.properties.map((p) => p.rooms).filter(Boolean))],
-      "Tüm odalar",
-    ) +
-    "</label>" +
-    [
-      ["favorite", "Favoriler"],
-      ["archived", "Arşiv kayıtları"],
-    ]
-      .map(
-        ([k, t]) =>
-          '<label class="check-label"><input type="checkbox" data-filter="' +
-          k +
-          '"' +
-          (f[k] ? " checked" : "") +
-          ">" +
-          t +
-          "</label>",
-      )
-      .join("") +
-    '</div></details><section class="panel">' +
+    '</div>' + recordFilters("properties") + '<section class="panel">' +
     propertyTable(list) +
     '<div class="table-footer"><span>' +
     result.total +
@@ -652,8 +605,7 @@ export function customerTable(list, pool = false) {
           esc(
             pool
               ? c.ownerCompany?.name
-              : state.members.find((m) => m.userId === c.assignedToUserId)
-                  ?.fullName || "Atanmamış",
+              : advisorNames(c) || "Atanmamış",
           ) +
           '</td><td><div class="actions">' +
           iconBtn("match", "Uygun portföyleri bul", "match-customer", c.id) +
@@ -720,7 +672,7 @@ export async function customers() {
       ],
       "Tüm aşamalar",
     ) +
-    '</div><section class="panel">' +
+    '</div>' + recordFilters("customers") + '<section class="panel">' +
     customerTable(list) +
     '<div class="table-footer"><span>' +
     result.total +
@@ -1064,7 +1016,7 @@ export function team() {
     (p) => allRecords || p.assignedToUserId === selectedId,
   );
   const customers = state.customers.filter(
-    (c) => allRecords || (c.assignedToUserId || c.createdById) === selectedId,
+    (c) => allRecords || responsibleIds(c).includes(selectedId),
   );
   const memberOptions = members.map((m) => [m.userId, m.fullName]);
   const assignmentRows = (records, kind) =>
@@ -1083,7 +1035,8 @@ export function team() {
                   ? [record.district, record.city].filter(Boolean).join(", ")
                   : money(record.totalBudget),
               ) +
-              '</td><td><select class="control" data-record-assign="' +
+              '</td><td>' + (kind === "customer" ? esc(advisorNames(record)) + " " + btn("Danışmanları düzenle", "edit-customer", record.id, "small") : (
+              '<select class="control" data-record-assign="' +
               kind +
               '" data-id="' +
               esc(record.id) +
@@ -1094,7 +1047,7 @@ export function team() {
                 memberOptions,
                 record.assignedToUserId || record.createdById,
               ) +
-              '</select></td><td><div class="actions">' +
+              '</select>')) + '</td><td><div class="actions">' +
               btn(
                 "Aç",
                 kind === "property" ? "property-detail" : "customer-detail",
@@ -1129,7 +1082,7 @@ export function team() {
           (p) => p.assignedToUserId === m.userId,
         ).length;
         const customerCount = state.customers.filter(
-          (c) => (c.assignedToUserId || c.createdById) === m.userId,
+          (c) => responsibleIds(c).includes(m.userId),
         ).length;
         return (
           '<button class="team-member ' +

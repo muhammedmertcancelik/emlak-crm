@@ -50,6 +50,51 @@ test("Payidar güvenlik ve veri bütünlüğü regresyonları", async (t) => {
   let tokenA = a.data.token;
   const tokenB = b.data.token;
   let property, customer, agentToken, task;
+  await t.test("Android kısayolu ana sayfayı açar; çapraz API ve iframe istekleri engellenir", async () => {
+    const http = require("node:http");
+    const navigate = {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "document",
+    };
+    const raw = (pathname, method = "GET", headers = navigate) => new Promise((resolve, reject) => {
+      const req = http.request(new URL(pathname, base), { method, headers }, res => {
+        const chunks = [];
+        res.on("data", chunk => chunks.push(chunk));
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    for (const pathname of ["/", "/index.html", "/?shortcut=1", "/index.html?inviteToken=example"]) {
+      const response = await raw(pathname);
+      assert.equal(response.status, 200, pathname);
+      assert.match(response.headers["content-type"], /text\/html/);
+      assert.match(response.body, /<html/i);
+      assert.equal(response.headers["x-frame-options"], "DENY");
+      for (const name of ["Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"])
+        assert.ok(response.headers.vary.includes(name));
+    }
+    assert.equal((await raw("/", "HEAD")).status, 200);
+    assert.equal((await raw("/", "GET", { ...navigate, Origin: "https://external.example" })).status, 200);
+    for (const pathname of ["/api/properties", "/api/auth/me", "/api/media/example.jpg", "/js/app.js", "/other.html"])
+      assert.equal((await raw(pathname)).status, 403, pathname);
+    for (const headers of [
+      { ...navigate, "Sec-Fetch-Mode": "cors" },
+      { ...navigate, "Sec-Fetch-Dest": "iframe" },
+      { ...navigate, "Sec-Fetch-Dest": "image" },
+      { "Sec-Fetch-Site": "cross-site" },
+      { Origin: "https://external.example" },
+    ]) assert.equal((await raw("/", "GET", headers)).status, 403);
+    for (const method of ["POST", "PUT", "DELETE", "OPTIONS"])
+      assert.equal((await raw("/", method)).status, 403, method);
+    assert.equal((await raw("/api/properties", "POST", {
+      ...navigate, Cookie: a.headers.get("set-cookie").split(";")[0], "X-CRM-Request": "1",
+      "Content-Type": "application/json",
+    })).status, 403);
+    assert.equal((await raw("/", "GET", {})).status, 200);
+    assert.equal((await raw("/api/properties", "GET", { "Sec-Fetch-Site": "same-origin" })).status, 401);
+  });
   await t.test(
     "Parola atlatma, demo girişi ve şirket taklidi engellenir",
     async () => {

@@ -18,6 +18,7 @@ try {
     "test_janitors.js",
     "test_product.js",
     "test_requested_changes.js",
+    "test_crm_updates.js",
     "test_frontend.js",
     "test_ui.js",
   ]) {

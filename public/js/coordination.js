@@ -1,3 +1,4 @@
+import { responsibleIds } from "./core.js";
 import { state, api, esc, btn, options, date, label } from "./core.js";
 import { formDialog } from "./forms.js";
 export function messageForm(recipientId = "") {
@@ -45,7 +46,7 @@ export function coordinationTeam() {
     '<input id="list-search" class="control" data-filter="q" placeholder="Ad, departman veya telefon ara" value="' + esc(state.filters.q || "") + '">' +
     '<div class="settings-grid">' + people.map(m => {
       const properties = state.properties.filter(p => (p.assignedToUserId || p.createdById) === m.userId);
-      const customers = state.customers.filter(c => (c.assignedToUserId || c.createdById) === m.userId);
+      const customers = state.customers.filter(c => responsibleIds(c).includes(m.userId));
       const tasks = state.tasks.filter(t => t.assignedToUserId === m.userId && !t.isCompleted);
       return '<section class="panel"><div class="panel-head"><div><h2>' + esc(m.fullName) + '</h2><p>' +
         esc(label(m.role) + " · " + (m.departmentName || "")) + '</p></div></div><div class="panel-body"><p>' +

@@ -79,6 +79,7 @@ function readDB() {
         invitations: [],
         properties: [],
         janitors: [],
+        realtors: [],
         customers: [],
         followUps: [],
         auditLogs: [],
@@ -180,7 +181,7 @@ async function closeDB() {
 function withDBLock(operationFn) {
   const run = (db, persist) => {
     const auth = require("./request-context").getStore()?.auth;
-    const tracked = ["properties", "customers", "followUps", "sales"];
+    const tracked = ["properties", "customers", "followUps", "sales", "janitors", "realtors"];
     const before = auth
       ? Object.fromEntries(
           tracked.map((key) => [
@@ -214,6 +215,7 @@ function withDBLock(operationFn) {
               id: crypto.randomUUID(),
               companyId: auth.companyId,
               userId: auth.user.id,
+              ...(auth.actor ? { actorUserId: auth.actor.id } : {}),
               action:
                 key + (old ? (next ? "_updated" : "_deleted") : "_created"),
               recordId: id,

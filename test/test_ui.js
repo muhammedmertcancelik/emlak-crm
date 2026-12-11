@@ -571,20 +571,18 @@ function pass(name) {
     () => state.properties[0].assignedToUserId === advisor.userId,
     "property assigned",
   );
-  const customerAssignment = document.querySelector(
-    '[data-record-assign="customer"][data-id="' + state.customers[0].id + '"]',
-  );
-  customerAssignment.value = advisor.userId;
-  customerAssignment.dispatchEvent(
-    new dom.window.Event("change", { bubbles: true }),
-  );
+  click("edit-customer", state.customers[0].id);
+  await until(() => document.querySelector('[name="assignedUserIds"]'), "customer advisor picker");
+  for (const input of document.querySelectorAll('[name="assignedUserIds"]'))
+    input.checked = input.value === advisor.userId;
+  submit("record-form");
   await until(
-    () => state.customers[0].assignedToUserId === advisor.userId,
+    () => state.customers[0].assignedToUserId === advisor.userId && !document.getElementById("dialog").open,
     "customer assigned",
   );
   click("team-records", "selected");
   await until(
-    () => document.querySelectorAll("[data-record-assign]").length === 2,
+    () => document.querySelectorAll("[data-record-assign]").length === 1 && document.querySelector('[data-action="edit-customer"]'),
     "advisor records",
   );
   for (const action of ["delete-department", "delete-property", "delete-customer"])
@@ -628,7 +626,7 @@ function pass(name) {
   );
   assert.equal(
     document.querySelector('[name="totalAmount"]').value,
-    "100000.00",
+    "100.000",
   );
   assert.equal(document.querySelector('[name="totalAmount"]').readOnly, true);
   assert.equal(document.querySelectorAll('[name="isCredit"]').length, 1);
@@ -768,11 +766,11 @@ function pass(name) {
   input("password", "1");
   submit("auth-form");
   await until(() => document.querySelector("main h1")?.textContent === "Genel Koordinasyon", "coordination dashboard");
-  assert.equal(document.querySelector('[data-action="quick-add"]'), null);
+  assert.ok(document.querySelector('[data-action="quick-add"]'));
   assert.equal(document.querySelector('a[href="#finance"]'), null);
   location.hash = "properties";
-  await until(() => document.querySelector('[data-action="property-detail"]'), "coordination properties");
-  assert.equal(document.querySelector('[data-action="new-property"]'), null);
+  await until(() => document.querySelector('[data-action="new-property"]'), "coordination properties");
+  assert.ok(document.querySelector('[data-action="new-property"]'));
   assert.equal(document.querySelector('[data-action="edit-property"]'), null);
   location.hash = "team";
   await until(() => document.querySelector("main h1")?.textContent === "Danışman takibi", "coordination team");
