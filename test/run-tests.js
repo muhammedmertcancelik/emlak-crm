@@ -20,6 +20,8 @@ try {
     "test_requested_changes.js",
     "test_crm_updates.js",
     "test_frontend.js",
+    "test_mobile.js",
+    "test_location_filters.js",
     "test_ui.js",
   ]) {
     const args =

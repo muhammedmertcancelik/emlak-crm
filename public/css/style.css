@@ -1318,7 +1318,7 @@ dialog::backdrop {
   position: relative;
 }
 .choice-picker[open] {
-  z-index: 4;
+  z-index: auto;
 }
 .choice-picker summary {
   display: flex;
@@ -1361,12 +1361,9 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-top: 0;
   border-radius: 0 0 9px 9px;
-  position: absolute;
-  top: calc(100% - 1px);
-  left: 0;
-  right: 0;
+  position: static;
   background: #fff;
-  box-shadow: 0 16px 36px #17243b22;
+  box-shadow: none;
 }
 .form-field textarea {
   resize: vertical;

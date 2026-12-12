@@ -67,6 +67,8 @@ const { pathToFileURL } = require("node:url");
   global.fetch = async (url) => ({
     ok: true,
     json: async () => {
+      if (url.startsWith("/api/locations"))
+        return { cities: ["İstanbul", "Ankara", "Van"], districts: [], neighborhoods: [] };
       if (url.startsWith("/api/records/"))
         return { items: [], total: 0, page: 1 };
       if (url.startsWith("/api/broker/audit"))

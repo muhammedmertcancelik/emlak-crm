@@ -1,4 +1,6 @@
 import { parseNumeric } from "./numbers.js";
+import { updateFilterLocations } from "./record-filters.js";
+import { prepareResponsiveTables, trackVisibleViewport } from "./responsive.js";
 import { realtorForm } from "./realtors.js";
 import {
   staffForm,
@@ -62,6 +64,7 @@ async function render() {
     const markup = await (renderers[state.page] || renderers.dashboard)();
     if (version !== renderVersion || !state.session) return;
     main.innerHTML = markup;
+    prepareResponsiveTables(main);
     document.title = pages[state.page][0] + " · Payidar CRM";
     document.querySelectorAll(".nav-link").forEach((a) => {
       const active = a.hash === "#" + state.page;
@@ -513,7 +516,11 @@ document.addEventListener("change", async (event) => {
       await refresh();
       toast("Kayıt sorumlusu güncellendi.");
     } else if (el.dataset.filter && el.id !== "list-search") {
-      if (el.closest("#advanced-filters")) return;
+      const advanced = el.closest("#advanced-filters");
+      if (advanced) {
+        await updateFilterLocations(advanced, el.dataset.filter);
+        return;
+      }
       state.filters.page = 1;
       state.filters.auditPage = 1;
       state.filters[el.dataset.filter] =
@@ -526,7 +533,7 @@ document.addEventListener("change", async (event) => {
     toast(error.message, true);
     if (el.dataset.recordAssign) await render();
   } finally {
-    el.disabled = false;
+    if (!el.closest("#advanced-filters")) el.disabled = false;
   }
 });
 document.addEventListener("input", (event) => {
@@ -648,6 +655,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshIfUpdated();
 });
 async function boot() {
+  trackVisibleViewport();
   try {
     localStorage.removeItem("emlak_crm_token");
     localStorage.removeItem("emlak_crm_active_comp_id");

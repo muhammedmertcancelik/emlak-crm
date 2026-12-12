@@ -102,6 +102,11 @@ let dom;
   // Render and submit the actual forms in every panel against the sandbox API.
   dom = new JSDOM(fs.readFileSync(path.join(__dirname, "../public/index.html"), "utf8"), { url: base, pretendToBeVisual: true });
   for (const key of ["window", "document", "location", "history", "localStorage", "FormData"]) global[key] = dom.window[key];
+  for (const name of ["style.css", "workspace.css"]) {
+    const style = document.createElement("style");
+    style.textContent = fs.readFileSync(path.join(__dirname, "../public/css", name), "utf8");
+    document.head.append(style);
+  }
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   dom.window.HTMLElement.prototype.scrollIntoView = function () {};
@@ -136,6 +141,29 @@ let dom;
     assert.ok(selected.some(el => el.value === user.user.id));
     assert.ok(selected.some(el => el.value === b.user.id));
     for (const el of selected) el.checked = [a.user.id, b.user.id].includes(el.value);
+    // Filtering advisers must not discard an already selected, hidden adviser.
+    const search = document.querySelector('[data-choice-search="customer-advisor-options"]');
+    const filterAdvisors = value => {
+      search.value = value;
+      search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    };
+    filterAdvisors("updates-agent-a");
+    assert.equal(selected.find(el => el.value === a.user.id).closest("label").hidden, false);
+    const hiddenAdvisor = selected.find(el => el.value === b.user.id);
+    assert.equal(hiddenAdvisor.checked, true);
+    assert.equal(dom.window.getComputedStyle(hiddenAdvisor.closest("label")).display, "none");
+    filterAdvisors("no-matching-advisor");
+    assert.equal(document.querySelector(".choice-search-empty").hidden, false);
+    filterAdvisors("");
+    assert.ok(selected.every(el => !el.closest("label").hidden));
+    assert.equal(document.querySelector(".choice-search-empty").hidden, true);
+    filterAdvisors("updates-agent-a");
+    // Choices stay in document flow, and short preference lists are always exposed.
+    assert.equal(dom.window.getComputedStyle(document.querySelector(".advisor-options")).position, "static");
+    assert.equal(dom.window.getComputedStyle(document.querySelector(".dialog-head")).position, "static");
+    for (const name of ["preferredRooms", "preferredTypes", "preferredStatuses", "preferredFloorTypes", "minNetArea", "maxNetArea"]) {
+      assert.equal(document.querySelector('[name="' + name + '"]').closest("details"), null);
+    }
     for (const [name,value] of Object.entries({ name: "Form müşteri " + user.user.id, phone: "05551112233", minBudget: "2.000.000", totalBudget: "5.000.000,50", minNetArea: "100", maxNetArea: "200", leadSource: "emlak", preferredCity: "İstanbul" }))
       document.querySelector('[name="' + name + '"]').value = value;
     await submitRecord(document.getElementById("record-form"));
@@ -185,6 +213,26 @@ let dom;
   await until(() => state.session.user.id === owner.user.id && !document.querySelector('[data-action="profile-return"]') && document.querySelector(".metrics"), "return to admin");
   location.hash = "properties";
   await until(() => document.querySelector('[data-action="apply-record-filters"]'), "property filters");
+  const locationSelect = key => document.querySelector('#advanced-filters [data-filter="' + key + '"]');
+  assert.equal(locationSelect("city").options.length, 82);
+  const selectLocation = (key, value) => {
+    locationSelect(key).value = value;
+    locationSelect(key).dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  };
+  selectLocation("city", "Van");
+  await until(() => !locationSelect("district").disabled && [...locationSelect("district").options].some(o => o.value === "İpekyolu"), "all Van districts without existing portfolios");
+  selectLocation("district", "İpekyolu");
+  await until(() => !locationSelect("neighborhood").disabled && locationSelect("neighborhood").options.length > 1, "district neighborhoods");
+  selectLocation("city", "Ankara");
+  await until(() => [...locationSelect("district").options].some(o => o.value === "Çankaya"), "Ankara districts");
+  assert.equal(locationSelect("district").value, "");
+  assert.equal(locationSelect("neighborhood").value, "");
+  assert.ok(![...locationSelect("district").options].some(o => o.value === "İpekyolu"));
+  assert.ok(!state.filters.city, "Locations remain a draft until Apply");
+  selectLocation("city", "");
+  await until(() => !document.querySelector('#advanced-filters').hasAttribute("aria-busy"), "clear location");
+  assert.equal(locationSelect("district").disabled, true);
+  assert.equal(locationSelect("neighborhood").disabled, true);
   document.querySelector('#advanced-filters').open = true;
   document.querySelector('[data-filter="min"]').value = "4.000.000";
   document.querySelector('[data-filter="max"]').value = "3.000.000";
@@ -197,6 +245,7 @@ let dom;
   assert.ok(document.querySelector('[data-action="property-detail"][data-id="' + p.id + '"]'));
   location.hash = "customers";
   await until(() => document.querySelector('[data-filter="maxBudget"]'), "customer filters");
+  assert.equal(locationSelect("city").options.length, 82);
   document.querySelector('[data-filter="minBudget"]').value = "9.000.000";
   document.querySelector('[data-action="apply-record-filters"]').click();
   await until(() => state.filters.minBudget === 9000000 && document.querySelector('.table-footer')?.textContent.includes("0 müşteri"), "applied customer filters");

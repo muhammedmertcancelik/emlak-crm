@@ -1,4 +1,5 @@
 import { advisorNames } from "./core.js";
+import { prepareResponsiveTables, focusFormStart } from "./responsive.js";
 import {
   state,
   esc,
@@ -33,6 +34,28 @@ const sourceName = (value) =>
     : state.members.find((m) => m.userId === value || m.fullName === value)
         ?.fullName || "Hak sahibi seçilmedi";
 const dialog = () => document.getElementById("dialog");
+if (typeof document !== "undefined") document.addEventListener("invalid", event => {
+  // Native validation can then focus a field even inside an optional section.
+  if (!event.target.closest("#record-form")) return;
+  for (let section = event.target.closest("details"); section; section = section.parentElement?.closest("details")) {
+    section.open = true;
+  }
+}, true);
+if (typeof document !== "undefined") document.addEventListener("input", event => {
+  const id = event.target.dataset.choiceSearch;
+  if (!id) return;
+  const normalize = text => text.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+  const query = normalize(event.target.value.trim());
+  const container = document.getElementById(id);
+  if (!container) return;
+  let visible = 0;
+  for (const option of container.querySelectorAll(".check-label")) {
+    option.hidden = !normalize(option.textContent).includes(query);
+    if (!option.hidden) visible++;
+  }
+  const empty = container.parentElement.querySelector(".choice-search-empty");
+  if (empty) empty.hidden = visible !== 0;
+});
 export function closeDialog() {
   dialog().close();
   activeForm = null;
@@ -53,6 +76,7 @@ export function showDialog(title, body, description = "", footer = "") {
     "</div>" +
     body +
     (footer ? '<div class="dialog-footer">' + footer + "</div>" : "");
+  prepareResponsiveTables(d);
   if (!d.open) d.showModal();
   for (const select of d.querySelectorAll("select")) {
     const searchable = [
@@ -66,10 +90,10 @@ export function showDialog(title, body, description = "", footer = "") {
       "propertySourceId",
       "leaderUserId",
     ];
-    if (!searchable.includes(select.name)) continue;
+    if (!searchable.includes(select.name) || select.options.length < 9) continue;
     const search = document.createElement("input");
     search.type = "search";
-    search.className = "control";
+    search.className = "control select-search";
     search.placeholder = "Listede ara…";
     search.setAttribute("aria-label", "Seçeneklerde ara");
     select.before(search);
@@ -124,6 +148,7 @@ const pBasic = [
   ],
   ["netArea", "Net alan (m²)", "number"],
   ["grossArea", "Brüt alan (m²)", "number"],
+  ["doorNumber", "Kapı / daire numarası", "text"],
 ];
 const pBuilding = [
   [
@@ -181,7 +206,6 @@ const pBuilding = [
     "Diğer özellikler",
     "checks:ebeveyn-banyosu|giyinme-odasi|ankastre|teras|bahce|havuz|guvenlik|jenerator|isi-yalitimi|ses-yalitimi",
   ],
-  ["doorNumber", "Kapı / daire numarası", "text"],
   ["address", "Açık adres", "textarea"],
   ["description", "Portföy açıklaması", "textarea"],
 ];
@@ -324,10 +348,6 @@ const cConsent = [
 const compactChoiceKeys = new Set([
   "preferredDistricts",
   "preferredNeighborhoods",
-  "preferredRooms",
-  "preferredTypes",
-  "preferredStatuses",
-  "preferredFloorTypes",
 ]);
 const floorChoiceLabel = (value) =>
   ({ zemin_kat: "Zemin kat", ara_kat: "Ara kat", ust_kat: "Üst kat" })[value] ||
@@ -399,7 +419,7 @@ function control(spec, data) {
         "</details>"
       );
     return (
-      '<fieldset class="form-field" id="' +
+      '<fieldset class="form-field choice-chips wide" id="' +
       id +
       '"><legend>' +
       esc(title) +
@@ -428,7 +448,7 @@ function control(spec, data) {
           ? ""
           : Number(value).toLocaleString("tr-TR", { maximumFractionDigits: 2 }),
       ) +
-      '" placeholder="5.000.000">';
+      '" placeholder="' + (type === "money" ? "5.000.000" : "") + '">';
   } else if (Array.isArray(type)) {
     let list = [...type];
     if (
@@ -498,6 +518,9 @@ const group = (specs, data) =>
   '<div class="form-grid">' +
   specs.map((f) => control(f, data)).join("") +
   "</div>";
+const formBlock = (title, body, hint = "") =>
+  '<section class="form-block"><div class="form-block-heading"><h3>' + esc(title) +
+  '</h3>' + (hint ? '<p>' + esc(hint) + '</p>' : '') + '</div>' + body + '</section>';
 const section = (title, specs, data, note = "") =>
   '<details class="form-section"><summary>' +
   title +
@@ -525,14 +548,7 @@ export function formDialog(
     description,
   );
   activeForm = { save, specs };
-  // Start typing in the form instead of activating the dialog's close button.
-  dialog()
-    .querySelector(
-      '#record-form input:not([type="hidden"]):not([disabled]):not([readonly]), ' +
-        "#record-form textarea:not([disabled]):not([readonly]), " +
-        "#record-form select:not([disabled])",
-    )
-    ?.focus();
+  focusFormStart(dialog());
 }
 export async function openForm(kind, id = "", seed = {}) {
   showDialog("Form yükleniyor", "<p>Seçenekler hazırlanıyor.</p>");
@@ -585,7 +601,9 @@ export async function openForm(kind, id = "", seed = {}) {
       pBasic.find((spec) => spec[0] === key)[2] = [["", "Seçin"], ...values];
     specs = [...pBasic, ...pBuilding, ...pFinance, ...pPrivate];
     html =
-      group(pBasic, data) +
+      formBlock("İlan bilgileri", group(pBasic.filter(spec => !["city", "district", "neighborhood", "rooms", "netArea", "grossArea", "doorNumber"].includes(spec[0])), data)) +
+      formBlock("Konum ve alan", group(pBasic.filter(spec => ["city", "district", "neighborhood", "rooms", "netArea", "grossArea", "doorNumber"].includes(spec[0])), data)) +
+      '<!--property-assignment-->' +
       section("Yapı özellikleri ve fotoğraflar", pBuilding, data) +
       section("Finansal ve hukuki bilgiler", pFinance, data) +
       section(
@@ -684,8 +702,14 @@ export async function openForm(kind, id = "", seed = {}) {
     );
     specs = [...customerBasic, ...cDetails, ...cConsent];
     html =
-      group(customerBasic, data) +
-      section("Talep ayrıntıları ve notlar", cDetails, data) +
+      formBlock("Müşteri bilgileri", group(customerBasic.filter(spec => ["name", "phone", "pipelineStatus", "customerClass", "leadSource"].includes(spec[0])), data)) +
+      formBlock("Bütçe ve konum", group(customerBasic.filter(spec => ["minBudget", "totalBudget", "preferredCity", "preferredDistricts", "preferredNeighborhoods"].includes(spec[0])), data)) +
+      formBlock("Aranan özellikler", group([
+        ...customerBasic.filter(spec => ["preferredRooms", "preferredTypes", "preferredStatuses", "preferredFloorTypes"].includes(spec[0])),
+        ...cDetails.filter(spec => ["minNetArea", "maxNetArea"].includes(spec[0])),
+      ], data), "Birden fazla seçenek işaretleyebilirsiniz.") +
+      '<!--customer-assignment-->' +
+      section("Diğer bilgiler ve notlar", cDetails.filter(spec => !["minNetArea", "maxNetArea"].includes(spec[0])), data) +
       section(
         "İzin kayıtları",
         cConsent,
@@ -790,13 +814,19 @@ export async function openForm(kind, id = "", seed = {}) {
       data.assignedUserIds = data.assignedUserIds?.length ? data.assignedUserIds :
         [data.assignedToUserId].filter(Boolean);
       specs.push(["assignedUserIds", "Danışmanlara ata", "checks:" + choices.map(([id]) => id).join("|")]);
-      html += '<fieldset class="form-field"><legend>Danışmanlara ata (birden fazla seçilebilir)</legend><div class="choice-options">' +
-        choices.map(([userId, name]) => '<label class="check-label"><input type="checkbox" name="assignedUserIds" value="' + esc(userId) + '"' +
-          (data.assignedUserIds.includes(userId) ? ' checked' : '') + '>' + esc(name) + '</label>').join('') + '</div></fieldset>';
+      const assignment = formBlock("Sorumlu danışmanlar",
+        '<fieldset class="advisor-picker"><legend class="sr-only">Danışmanlara ata (birden fazla seçilebilir)</legend>' +
+        '<input class="control" type="search" data-choice-search="customer-advisor-options" aria-controls="customer-advisor-options" aria-label="Danışmanlarda ara" placeholder="Danışman adı veya departman ara">' +
+        '<div class="choice-options advisor-options" id="customer-advisor-options">' +
+        advisors.map(member => '<label class="check-label"><input type="checkbox" name="assignedUserIds" value="' + esc(member.userId) + '"' +
+          (data.assignedUserIds.includes(member.userId) ? ' checked' : '') + '><span><strong>' + esc(member.fullName) + '</strong><small>' + esc(member.departmentName || label(member.role)) + '</small></span></label>').join('') +
+        '</div><p class="choice-search-empty" hidden>Aramanıza uygun danışman bulunamadı.</p></fieldset>',
+        "Müşteriyi birlikte takip edecek danışmanları seçin.");
+      html = html.replace('<!--customer-assignment-->', assignment);
     } else {
       const assignment = [["assignedToUserId", "Portföyü danışmana ata", [["", "Danışman seçin"], ...choices]]];
       specs.push(...assignment);
-      html += group(assignment, data);
+      html = html.replace('<!--property-assignment-->', formBlock("Sorumlu danışman", group(assignment, data)));
     }
   }
   if (kind === "department") {

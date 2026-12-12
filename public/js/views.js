@@ -550,7 +550,7 @@ export async function properties() {
       [...new Set(state.properties.map((p) => p.type).filter(Boolean))],
       "Tüm türler",
     ) +
-    '</div>' + recordFilters("properties") + '<section class="panel">' +
+    '</div>' + await recordFilters("properties") + '<section class="panel">' +
     propertyTable(list) +
     '<div class="table-footer"><span>' +
     result.total +
@@ -672,7 +672,7 @@ export async function customers() {
       ],
       "Tüm aşamalar",
     ) +
-    '</div>' + recordFilters("customers") + '<section class="panel">' +
+    '</div>' + await recordFilters("customers") + '<section class="panel">' +
     customerTable(list) +
     '<div class="table-footer"><span>' +
     result.total +

@@ -195,13 +195,8 @@ function pass(name) {
   document
     .querySelector('[name="preferredFloorTypes"][value="ara_kat"]')
     .click();
-  assert.match(
-    document
-      .getElementById("field-preferredFloorTypes")
-      .closest("details")
-      .querySelector("summary").textContent,
-    /1 seçildi/,
-  );
+  assert.equal(document.getElementById("field-preferredFloorTypes").closest("details"), null);
+  assert.equal(document.querySelector('[name="preferredFloorTypes"][value="ara_kat"]').checked, true);
   submit("record-form");
   const { state } = await import(
     pathToFileURL(path.join(__dirname, "../public/js/core.js"))
